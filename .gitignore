@@ -1,0 +1,29 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- macOS ---
+.DS_Store
+
+# --- secrets (API keys, cluster credentials) ---
+.env
+
+# --- data: videos, frames and features are large and never committed ---
+# The `!` lines keep the empty folders in git through their .gitkeep file.
+data/raw/*
+!data/raw/.gitkeep
+data/frames/*
+!data/frames/.gitkeep
+data/features/*
+!data/features/.gitkeep
+
+# --- model weights ---
+results/checkpoints/*.pt
+results/checkpoints/*.pth

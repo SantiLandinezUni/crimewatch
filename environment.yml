@@ -1,0 +1,25 @@
+name: crimewatch
+channels:
+  - conda-forge
+  - nodefaults
+# Everything comes from conda-forge: the `pytorch` conda channel is no longer updated, and
+# conda-forge has Apple-Silicon (osx-arm64) builds with MPS support.
+# PyTorch is pinned so the 6 laptops and the cluster run the same version.
+# OpenCV is NOT listed here on purpose: `pip install -e .` installs opencv-python from
+# pyproject.toml, and having both the conda and the pip package gives two conflicting copies of cv2.
+dependencies:
+  - python=3.11
+  - pytorch=2.13
+  - torchvision=0.28
+  - numpy
+  - pandas
+  - scikit-learn
+  - matplotlib
+  - seaborn
+  - ffmpeg
+  - tqdm
+  - streamlit
+  - jupyter
+  - ipykernel
+  - pytest
+  - pip
