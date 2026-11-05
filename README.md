@@ -30,6 +30,7 @@ crimewatch/
 │   ├── utils.py           get_device (cuda/mps/cpu), set_seed
 │   ├── frames.py          video -> frames + metadata.csv
 │   ├── features.py        ResNet-18 feature cache
+│   ├── share.py           dev subset + sample frames for the team
 │   ├── splits.py          train/val/test split CSVs
 │   ├── metrics.py         shared evaluation + save_results
 │   ├── datasets.py        PyTorch datasets
@@ -116,7 +117,12 @@ TODO.
 
 - Sultani, W., Chen, C., & Shah, M. (2018). Real-world Anomaly Detection in Surveillance Videos.
   *Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)*.
-- TODO: every pretrained model and external code used (e.g. ResNet-18 weights), added when used.
+- He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep Residual Learning for Image Recognition.
+  *CVPR*. ImageNet weights: torchvision `ResNet18_Weights.IMAGENET1K_V1`
+  (<https://pytorch.org/vision/stable/models/generated/torchvision.models.resnet18.html>), used in
+  `crimewatch.features`.
+- FFmpeg (<https://ffmpeg.org>), used in `crimewatch.frames` for frame extraction.
+- TODO: every other pretrained model and external code used, added when used.
 
 ## AI-use declaration
 

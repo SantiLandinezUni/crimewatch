@@ -23,6 +23,10 @@ data/frames/*
 !data/frames/.gitkeep
 data/features/*
 !data/features/.gitkeep
+data/metadata.csv
+data/metadata_shards/
+data/dev_subset/
+data/package/
 
 # --- model weights ---
 results/checkpoints/*.pt

@@ -12,7 +12,7 @@ evaluation without leakage, working prototype, reproducible Session 6 package st
 
 ## Ownership (only edit files of the person you are helping)
 - Santi: pyproject.toml, environment.yml, CLAUDE.md, README.md, config.py, utils.py,
-  frames.py, features.py, models/base.py, app/, scripts/
+  frames.py, features.py, share.py, models/base.py, app/, scripts/
 - Fede: splits.py, metrics.py, models/baseline.py, models/mil.py, train_mil.py,
   notebooks/02_baseline.ipynb, notebooks/05_mil.ipynb
 - Massimo: datasets.py, models/cnn.py, train_cnn.py, notebooks/03_cnn_frames.ipynb
