@@ -11,8 +11,8 @@ from pathlib import Path
 # This works because the package is installed in editable mode (pip install -e .).
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 
-# Big, regenerable data (videos, frames, features). On the cluster, set CRIMEWATCH_DATA_DIR to a
-# scratch folder, e.g. `export CRIMEWATCH_DATA_DIR=/scratch/<user>/crimewatch_data`.
+# Big, regenerable data (videos, frames, features). On the IE cluster, scripts/cluster_env.sh sets
+# CRIMEWATCH_DATA_DIR=/home/slandinez/crimewatch_data (see README, "Running on the IE cluster").
 DATA_DIR: Path = Path(os.environ.get("CRIMEWATCH_DATA_DIR", PROJECT_ROOT / "data")).expanduser().resolve()
 RAW_DIR: Path = DATA_DIR / "raw"            # original .mp4 videos (gitignored)
 FRAMES_DIR: Path = DATA_DIR / "frames"      # JPEGs at FPS frames per second, IMG_SIZE x IMG_SIZE (gitignored)
