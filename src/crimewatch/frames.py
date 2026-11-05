@@ -4,9 +4,15 @@ Usage (laptop, a few videos):
     python -m crimewatch.frames --max-videos 5 --workers 2
     python -m crimewatch.frames --merge
 
-Usage (cluster, SLURM array job with 8 tasks, one line per task):
-    python -m crimewatch.frames --shard $SLURM_ARRAY_TASK_ID --num-shards 8 --delete-raw
+Usage (cluster, SLURM array job with 8 tasks reading the videos straight from the zip):
+    python -m crimewatch.frames --check-zip UCF_Crimes.zip    # once: are all official videos in it?
+    python -m crimewatch.frames --zip UCF_Crimes.zip --shard $SLURM_ARRAY_TASK_ID --num-shards 8 --delete-raw
     python -m crimewatch.frames --merge          # once, after all tasks have finished
+
+With --zip, each video is copied out of the zip into the raw folder only when its turn comes, and
+--delete-raw deletes it again once its frames are saved. So the full ~100 GB of videos is never on
+disk twice. Only the videos listed in our Anomaly_Train.txt / Anomaly_Test.txt are taken (this skips
+Normal_Videos_event and the zip's own, corrupted, split files).
 
 Each video becomes a folder <frames dir>/<video_id>/ with 000001.jpg, 000002.jpg, ... and a
 meta.json. Each shard writes its own CSV in <data dir>/metadata_shards/, so parallel jobs never
@@ -20,8 +26,10 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pandas as pd
 
@@ -66,6 +74,16 @@ def class_name_of(rel_path: str) -> str:
     return "Normal" if "normal" in folder.lower() else folder
 
 
+def official_rel_paths(annotations_dir: str | Path = config.ANNOTATIONS_DIR) -> set[str]:
+    """Return every rel_path listed in Anomaly_Train.txt and Anomaly_Test.txt (empty if the files are missing)."""
+    official: set[str] = set()
+    for name in ANNOTATION_FILES:
+        path = Path(annotations_dir) / name
+        if path.exists():
+            official |= {line.strip() for line in path.read_text().splitlines() if line.strip()}
+    return official
+
+
 def check_against_annotations(rel_paths: list[str],
                               annotations_dir: str | Path = config.ANNOTATIONS_DIR) -> list[str]:
     """Warn about videos whose rel_path is not in the official split files, and return them.
@@ -80,11 +98,7 @@ def check_against_annotations(rel_paths: list[str],
     Returns:
         The rel_paths that were not found (empty list if all match).
     """
-    official: set[str] = set()
-    for name in ANNOTATION_FILES:
-        path = Path(annotations_dir) / name
-        if path.exists():
-            official |= {line.strip() for line in path.read_text().splitlines() if line.strip()}
+    official = official_rel_paths(annotations_dir)
     if not official:
         log.warning("No annotation files found in %s, rel_path check skipped", annotations_dir)
         return []
@@ -95,6 +109,98 @@ def check_against_annotations(rel_paths: list[str],
     else:
         log.info("All %d rel_paths match the official split files", len(rel_paths))
     return missing
+
+
+# ---------------------------------------------------------------- videos inside the zip
+
+def zip_videos(zip_path: str | Path) -> list[str]:
+    """Return the name of every .mp4 inside a zip, e.g. 'UCF_Crimes/Videos/Abuse/Abuse001_x264.mp4', sorted.
+
+    Only the zip's table of contents (stored at the end of the file) is read, so this takes seconds
+    even for the 103 GB UCF_Crimes.zip.
+    """
+    with zipfile.ZipFile(zip_path) as zf:
+        return sorted(n for n in zf.namelist() if n.endswith(".mp4"))
+
+
+def unzip_video(zip_path: str | Path, member: str, raw_dir: str | Path) -> Path:
+    """Copy one video out of the zip to <raw_dir>/<rel_path> and return its path.
+
+    The video is written to a .tmp file and renamed at the end, so a killed job never leaves half a
+    video that looks complete. Each call opens the zip itself, so several threads can unzip different
+    videos at the same time.
+
+    Args:
+        zip_path: the zip file.
+        member: name of the video inside the zip (from zip_videos).
+        raw_dir: folder where the video is written.
+
+    Returns:
+        Path of the unzipped video.
+    """
+    out = Path(raw_dir) / rel_path_of(member)
+    if out.exists():
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    with zipfile.ZipFile(zip_path) as zf, zf.open(member) as src, open(tmp, "wb") as dst:
+        shutil.copyfileobj(src, dst, 1024 * 1024)  # 1 MB at a time: never the whole video in memory
+    tmp.replace(out)
+    return out
+
+
+def check_zip(zip_path: str | Path, annotations_dir: str | Path = config.ANNOTATIONS_DIR) -> dict:
+    """Compare the videos in the zip with the official split files, without unzipping anything.
+
+    Args:
+        zip_path: the zip file.
+        annotations_dir: folder with our Anomaly_Train.txt and Anomaly_Test.txt.
+
+    Returns:
+        Dict with
+            folders: {folder inside the zip: (number of videos, size in GB)}, to see the layout.
+            n_official: number of videos in Anomaly_Train.txt + Anomaly_Test.txt.
+            found / missing: official rel_paths that are / are not in the zip (missing should be empty).
+            skipped: videos in the zip that are not in the split files (e.g. Normal_Videos_event).
+            duplicates: video_ids that appear more than once among the official videos (should be empty).
+    """
+    official = official_rel_paths(annotations_dir)
+    folders: dict[str, list[float]] = {}
+    used, skipped = [], []
+    with zipfile.ZipFile(zip_path) as zf:
+        for info in zf.infolist():
+            if not info.filename.endswith(".mp4"):
+                continue
+            stats = folders.setdefault(str(PurePosixPath(info.filename).parent), [0, 0.0])
+            stats[0] += 1
+            stats[1] += info.file_size / 1e9
+            (used if rel_path_of(info.filename) in official else skipped).append(info.filename)
+    found = {rel_path_of(m) for m in used}
+    counts = Counter(PurePosixPath(m).stem for m in used)
+    return {
+        "folders": {f: (int(n), round(gb, 2)) for f, (n, gb) in sorted(folders.items())},
+        "n_official": len(official),
+        "found": sorted(found),
+        "missing": sorted(official - found),
+        "skipped": skipped,
+        "duplicates": sorted(v for v, n in counts.items() if n > 1),
+    }
+
+
+def print_zip_report(report: dict) -> bool:
+    """Print the result of check_zip and return True if every official video is in the zip exactly once."""
+    print("Folders with videos in the zip (videos, GB):")
+    for folder, (n, gb) in report["folders"].items():
+        print(f"  {folder:<60} {n:5d} {gb:8.2f}")
+    print(f"Official videos (our Anomaly_Train.txt + Anomaly_Test.txt): {report['n_official']}")
+    print(f"  found in the zip: {len(report['found'])}")
+    print(f"  missing:          {len(report['missing'])} {report['missing'][:5]}")
+    skipped_folders = sorted({str(PurePosixPath(m).parent) for m in report["skipped"]})
+    print(f"Videos we skip (not in the split files): {len(report['skipped'])} in {skipped_folders}")
+    print(f"Duplicate video_ids: {report['duplicates']}")
+    ok = not report["missing"] and not report["duplicates"]
+    print("OK: every official video is in the zip exactly once." if ok else "PROBLEM: see the lines above.")
+    return ok
 
 
 # ---------------------------------------------------------------- one video
@@ -233,6 +339,19 @@ def process_video(video_path: str | Path, out_dir: str | Path = config.FRAMES_DI
     return row
 
 
+def process_zip_video(zip_path: str | Path, member: str, raw_dir: str | Path,
+                      out_dir: str | Path = config.FRAMES_DIR, delete_raw: bool = False) -> dict:
+    """Unzip one video, extract its frames and return its metadata row (process_video for a video in the zip).
+
+    If the video's meta.json already exists (finished in an earlier run), the row is read from it and
+    nothing is unzipped, so re-running a killed job only redoes the missing videos.
+    """
+    meta_file = Path(out_dir) / PurePosixPath(member).stem / "meta.json"
+    if meta_file.exists():
+        return json.loads(meta_file.read_text())
+    return process_video(unzip_video(zip_path, member, raw_dir), out_dir, delete_raw)
+
+
 # ---------------------------------------------------------------- metadata CSVs
 
 def shard_csv_path(shard: int, num_shards: int, shards_dir: str | Path = SHARDS_DIR) -> Path:
@@ -289,7 +408,11 @@ def merge_metadata(shards_dir: str | Path = SHARDS_DIR,
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Read the command-line options."""
     parser = argparse.ArgumentParser(description="Extract 2 fps 224x224 JPEG frames from videos.")
-    parser.add_argument("--input", type=Path, default=config.RAW_DIR, help="folder of videos (searched recursively)")
+    parser.add_argument("--input", type=Path, default=config.RAW_DIR,
+                        help="folder of videos (searched recursively); with --zip, where videos are unzipped")
+    parser.add_argument("--zip", type=Path, default=None, help="read the videos from this zip instead of --input")
+    parser.add_argument("--check-zip", type=Path, default=None,
+                        help="only check that the official videos are in this zip, and print its layout")
     parser.add_argument("--output", type=Path, default=config.FRAMES_DIR, help="root folder for the frames")
     parser.add_argument("--shards-dir", type=Path, default=SHARDS_DIR, help="folder for the per-shard CSVs")
     parser.add_argument("--max-videos", type=int, default=None, help="only process the first N videos (quick tests)")
@@ -309,16 +432,30 @@ def main(argv: list[str] | None = None) -> int:
     if args.merge:
         merge_metadata(args.shards_dir, args.metadata_path)
         return 0
+    if args.check_zip:
+        return 0 if print_zip_report(check_zip(args.check_zip)) else 1
 
-    videos = shard_items(find_videos(args.input), args.shard, args.num_shards, key=lambda p: p.stem)
+    if args.zip:
+        official = official_rel_paths()
+        videos = [m for m in zip_videos(args.zip) if rel_path_of(m) in official]
+        if not videos:
+            log.error("No video of the split files found in %s: run --check-zip", args.zip)
+            return 1
+    else:
+        videos = find_videos(args.input)
+    # Both modes shard on the video_id, so a video always goes to the same job.
+    videos = shard_items(videos, args.shard, args.num_shards, key=lambda v: PurePosixPath(v).stem)
     videos = videos[:args.max_videos]
-    log.info("Shard %d/%d: %d videos from %s", args.shard, args.num_shards, len(videos), args.input)
+    log.info("Shard %d/%d: %d videos from %s", args.shard, args.num_shards, len(videos), args.zip or args.input)
     check_against_annotations([rel_path_of(v) for v in videos])
     args.output.mkdir(parents=True, exist_ok=True)
 
-    def timed(video: Path) -> tuple[dict, float]:
+    def timed(video: Path | str) -> tuple[dict, float]:
         start = time.perf_counter()
-        row = process_video(video, args.output, args.delete_raw)
+        if args.zip:
+            row = process_zip_video(args.zip, video, args.input, args.output, args.delete_raw)
+        else:
+            row = process_video(video, args.output, args.delete_raw)
         return row, time.perf_counter() - start
 
     rows, failed = [], []
@@ -329,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 row, seconds = future.result()
             except Exception as err:  # one broken video must not stop the whole shard
-                log.error("FAILED %s: %s", video.name, err)
+                log.error("FAILED %s: %s", PurePosixPath(video).name, err)
                 failed.append(video)
                 continue
             rows.append(row)

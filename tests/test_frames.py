@@ -2,11 +2,13 @@
 
 import json
 import shutil
+import zipfile
 
 import pandas as pd
 import pytest
 from PIL import Image
 
+from conftest import write_video
 from crimewatch import frames
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
@@ -91,3 +93,64 @@ def test_delete_raw_keeps_rows_on_rerun(raw_dir, tmp_path):
     frames.main(args)  # re-run with an empty input folder
     df = pd.read_csv(frames.shard_csv_path(0, 1, shards))
     assert len(df) == 2  # rows from the first run are kept
+
+
+# ---------------------------------------------------------------- videos read from the zip
+
+@pytest.fixture
+def ucf_zip(tmp_path):
+    """A small zip laid out like UCF_Crimes.zip: two official videos, one we skip, and a broken split file."""
+    src = tmp_path / "zip_src"
+    videos = {
+        "UCF_Crimes/Videos/Abuse/Abuse001_x264.mp4": True,                                       # official (train)
+        "UCF_Crimes/Videos/Training_Normal_Videos_Anomaly/Normal_Videos001_x264.mp4": True,      # official (train)
+        "UCF_Crimes/Videos/Normal_Videos_event/Normal_Videos_001_x264.mp4": False,               # not in the splits
+    }
+    path = tmp_path / "UCF_Crimes.zip"
+    with zipfile.ZipFile(path, "w") as zf:
+        for name in videos:
+            zf.write(write_video(src / name), name)
+        zf.writestr("UCF_Crimes/Anomaly_Detection_splits/Anomaly_Train.txt", "corrupted\x00 file")
+    return path
+
+
+def test_zip_videos_lists_only_mp4(ucf_zip):
+    names = frames.zip_videos(ucf_zip)
+    assert len(names) == 3
+    assert all(n.endswith(".mp4") for n in names)
+
+
+def test_unzip_video_keeps_class_folder(ucf_zip, tmp_path):
+    out = frames.unzip_video(ucf_zip, "UCF_Crimes/Videos/Abuse/Abuse001_x264.mp4", tmp_path / "raw")
+    assert out == tmp_path / "raw" / "Abuse" / "Abuse001_x264.mp4"
+    assert out.stat().st_size > 0
+    assert not list((tmp_path / "raw").rglob("*.tmp"))
+
+
+def test_check_zip_reports_layout_skipped_and_missing(ucf_zip):
+    report = frames.check_zip(ucf_zip)
+    assert report["found"] == ["Abuse/Abuse001_x264.mp4", "Training_Normal_Videos_Anomaly/Normal_Videos001_x264.mp4"]
+    assert report["skipped"] == ["UCF_Crimes/Videos/Normal_Videos_event/Normal_Videos_001_x264.mp4"]
+    assert len(report["missing"]) == report["n_official"] - 2  # the fake zip has only 2 of the 1900
+    assert report["duplicates"] == []
+    assert report["folders"]["UCF_Crimes/Videos/Abuse"][0] == 1
+    assert frames.print_zip_report(report) is False  # videos are missing, so the check fails
+
+
+@needs_ffmpeg
+def test_cli_from_zip_skips_unofficial_deletes_raw_and_resumes(ucf_zip, tmp_path):
+    raw, out, shards = tmp_path / "raw", tmp_path / "frames", tmp_path / "shards"
+    args = ["--zip", str(ucf_zip), "--input", str(raw), "--output", str(out), "--shards-dir", str(shards),
+            "--workers", "2", "--delete-raw"]
+    assert frames.main(args) == 0
+    assert sorted(d.name for d in out.iterdir()) == ["Abuse001_x264", "Normal_Videos001_x264"]  # event video skipped
+    assert frames.find_videos(raw) == []  # each video deleted after its frames were saved
+    df = pd.read_csv(frames.shard_csv_path(0, 1, shards))
+    assert sorted(df["class_name"]) == ["Abuse", "Normal"]
+    assert (df["n_extracted_frames"] == 6).all()
+
+    first_jpg = next((out / "Abuse001_x264").glob("*.jpg"))
+    mtime = first_jpg.stat().st_mtime_ns
+    assert frames.main(args) == 0  # re-run: nothing is unzipped or extracted again
+    assert first_jpg.stat().st_mtime_ns == mtime
+    assert frames.find_videos(raw) == []
