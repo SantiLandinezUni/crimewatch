@@ -3,9 +3,10 @@
 import random
 
 import numpy as np
+import pytest
 import torch
 
-from crimewatch.utils import get_device, set_seed
+from crimewatch.utils import get_device, set_seed, shard_items
 
 
 def test_get_device_returns_a_usable_device():
@@ -42,3 +43,28 @@ def test_different_seeds_give_different_draws():
     set_seed(2)
     b = torch.rand(3)
     assert not torch.equal(a, b)
+
+
+def test_shard_items_is_a_partition():
+    items = [f"video{i:04d}" for i in range(1000)]
+    shards = [shard_items(items, s, 4) for s in range(4)]
+    assert sorted(sum(shards, [])) == items             # every item in some shard...
+    assert sum(len(s) for s in shards) == len(items)    # ...and in only one
+    assert all(200 <= len(s) <= 300 for s in shards)    # roughly balanced (250 each on average)
+
+
+def test_shard_items_ignores_other_items():
+    # A video stays in the same shard when other videos are added or deleted (needed for --delete-raw).
+    items = [f"video{i:04d}" for i in range(100)]
+    full = set(shard_items(items, 1, 3))
+    fewer = set(shard_items(items[50:], 1, 3))
+    assert fewer == {v for v in full if v in items[50:]}
+
+
+def test_shard_items_single_shard_keeps_everything():
+    assert shard_items(["b", "a"], 0, 1) == ["b", "a"]
+
+
+def test_shard_items_rejects_bad_index():
+    with pytest.raises(ValueError):
+        shard_items(["a"], 2, 2)
