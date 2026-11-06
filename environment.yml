@@ -17,6 +17,7 @@ dependencies:
   - matplotlib
   - seaborn
   - ffmpeg
+  - zip               # command-line tool for scripts/package_for_team.sh (not a Python package, so not in pyproject.toml)
   - tqdm
   - streamlit
   - jupyter
