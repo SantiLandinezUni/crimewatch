@@ -25,7 +25,7 @@ mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"   # absolute path, because we cd into other folders below
 
 # Check that everything we need exists before starting.
-command -v zip >/dev/null || { echo "zip is not installed (cluster: try 'module load zip')"; exit 1; }
+command -v zip >/dev/null || { echo "zip is not installed. Run: conda install -n crimewatch -c conda-forge zip (or update the env: conda env update -f environment.yml --prune)"; exit 1; }
 for path in "$DATA_DIR/features/resnet18" "$DATA_DIR/frames" "$DATA_DIR/metadata.csv"; do
     [ -e "$path" ] || { echo "Missing $path: run crimewatch.frames, --merge and crimewatch.features first"; exit 1; }
 done
