@@ -68,3 +68,17 @@ def test_shard_items_single_shard_keeps_everything():
 def test_shard_items_rejects_bad_index():
     with pytest.raises(ValueError):
         shard_items(["a"], 2, 2)
+
+
+@pytest.mark.parametrize("video_id, expected_shard", [
+    ("Abuse001_x264", 2),
+    ("Burglary005_x264", 1),
+    ("Explosion002_x264", 4),
+    ("Fighting003_x264", 6),
+    ("Shooting048_x264", 0),
+])
+def test_shard_items_is_stable_across_runs(video_id, expected_shard):
+    # Expected values are zlib.crc32(video_id) % 8. Python's built-in hash() of a string changes every
+    # time Python starts, so it would send a video to different shards in different array tasks.
+    found = [s for s in range(8) if shard_items([video_id], s, 8)]
+    assert found == [expected_shard]

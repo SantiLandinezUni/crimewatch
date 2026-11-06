@@ -8,12 +8,17 @@ and the split CSVs in `splits/` are committed.
 
 - Project page: <https://www.crcv.ucf.edu/projects/real-world/>
 - Dropbox (download in parts): <https://www.dropbox.com/sh/75v5ehq4cdg5g5g/AABvnJSwZI7zXb8_myBA0CLHa?dl=0>
-- Direct link to the full archive (best from a server such as the IE cluster, it is large):
+- Direct link to the full archive (103 GB, best from a server such as the IE cluster):
 
   ```bash
-  cd $CRIMEWATCH_DATA_DIR/raw
-  wget -c https://www.crcv.ucf.edu/data1/chenchen/UCF_Crimes.zip   # -c resumes if the download stops
+  mkdir -p $CRIMEWATCH_DATA_DIR/zips && cd $CRIMEWATCH_DATA_DIR/zips
+  nohup wget -c --no-check-certificate https://www.crcv.ucf.edu/data1/chenchen/UCF_Crimes.zip &   # -c resumes if the download stops
   ```
+
+  `--no-check-certificate` is needed because UCF's server has a broken certificate chain; we check the
+  file afterwards with `scripts/verify_download.sh` (exact size, CRC of every file, and the match with our
+  split files). On the cluster the zip is not unzipped: `crimewatch.frames --zip` reads the videos straight
+  from it (README, "Running on the IE cluster").
 
 ## What we need
 
@@ -68,6 +73,9 @@ bash scripts/package_for_team.sh
 ```
 
 - **Quick test:** add `--max-videos 5` (and `--workers 2` for frames).
+- **Straight from the zip:** `python -m crimewatch.frames --zip UCF_Crimes.zip --delete-raw` copies each official
+  video out of the zip only when its turn comes and deletes it after extraction; `--check-zip UCF_Crimes.zip`
+  only checks the zip. On the cluster use `scripts/extract_frames.slurm` (README, "Running on the IE cluster").
 - **Cluster (SLURM array jobs):** add `--shard $SLURM_ARRAY_TASK_ID --num-shards <N>`. Each video always goes
   to the same shard (chosen from its name), and each shard writes its own CSV. Add `--delete-raw` to frames to
   free disk space as you go; run `--merge` once after all tasks finish.

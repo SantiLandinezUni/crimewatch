@@ -28,6 +28,10 @@ data/metadata_shards/
 data/dev_subset/
 data/package/
 
+# --- SLURM job logs (scripts/*.slurm write to logs/) ---
+logs/*
+!logs/.gitkeep
+
 # --- model weights ---
 results/checkpoints/*.pt
 results/checkpoints/*.pth
