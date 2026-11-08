@@ -76,3 +76,16 @@ def test_errors_on_bad_input(predictions, tmp_path):
         viz.plot_roc_curves(only_one_class, out_dir=tmp_path)
     with pytest.raises(ValueError):
         viz.plot_learning_curves(pd.DataFrame({"loss": [1.0]}), out_dir=tmp_path)
+
+
+def test_eda_plots(tmp_path):
+    table = pd.DataFrame({"train_n": [800, 48], "test_n": [150, 2], "train_pct": [49.7, 3.0],
+                          "test_pct": [51.7, 0.7]}, index=["Normal", "Abuse"])
+    fig, path = viz.plot_class_counts(table, ["train_n", "test_n"], ["Train", "Test"], out_dir=tmp_path)
+    _check(fig, path, "Videos per class")
+    events = pd.DataFrame({"class_name": ["Abuse", "Abuse", "Arson"], "duration_sec": [2.5, 9.0, 20.0]})
+    fig, path = viz.plot_values_by_group(events, "class_name", "duration_sec", log_x=True, ref_line=8,
+                                         ref_label="8 s segment", out_dir=tmp_path)
+    _check(fig, path, "Values by group")
+    fig, path = viz.plot_histogram(events["duration_sec"], bins=5, log_x=True, ref_line=8, out_dir=tmp_path)
+    _check(fig, path, "Histogram")

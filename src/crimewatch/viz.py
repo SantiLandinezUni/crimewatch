@@ -289,3 +289,117 @@ def plot_segment_timeline(segment_scores: pd.DataFrame,
     _label(ax, title, "Time (s)", "Anomaly score")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3)  # below the axes: never covers a peak
     return fig, save_figure(fig, name, out_dir)
+
+
+def plot_class_counts(table: pd.DataFrame, columns: Sequence[str], labels: Sequence[str] | None = None,
+                      title: str = "Videos per class", xlabel: str = "Number of videos",
+                      ylabel: str = "Class", name: str = "class_counts",
+                      out_dir: Path | None = None) -> tuple[plt.Figure, Path]:
+    """Horizontal grouped bars: one row per class, one bar per column (e.g. train vs test).
+
+    Horizontal bars keep long class names readable. Each bar has its value written at its end.
+
+    Args:
+        table: DataFrame indexed by class name (e.g. crimewatch.eda.class_count_table).
+        columns: columns of table to draw, e.g. ["train_n", "test_n"] or ["train_pct", "test_pct"].
+        labels: legend names for the columns (default: the column names).
+        title, xlabel, ylabel, name, out_dir: figure text, file name and folder.
+
+    Returns:
+        (figure, saved path).
+    """
+    labels = list(labels) if labels is not None else list(columns)
+    n_classes, n_bars = len(table), len(columns)
+    height = 0.8 / n_bars
+    fig, ax = plt.subplots(figsize=(7.5, 0.42 * n_classes * max(1, n_bars / 1.5) + 1.2))
+    y = np.arange(n_classes)
+    for i, (col, label) in enumerate(zip(columns, labels)):
+        pos = y - 0.4 + height * (i + 0.5)
+        bars = ax.barh(pos, table[col], height=height * 0.9, color=PALETTE[i % len(PALETTE)], label=label)
+        is_pct = str(col).endswith("pct")
+        ax.bar_label(bars, labels=[f"{v:.1f}%" if is_pct else f"{v:.0f}" for v in table[col]],
+                     padding=2, fontsize=8, color="#333333")
+    ax.set_yticks(y, table.index)
+    ax.invert_yaxis()  # first class at the top
+    ax.grid(axis="y", visible=False)
+    ax.set_xlim(0, float(table[list(columns)].to_numpy().max()) * 1.15)
+    _label(ax, title, xlabel, ylabel)
+    if n_bars > 1:
+        ax.legend(loc="lower right")
+    return fig, save_figure(fig, name, out_dir)
+
+
+def plot_values_by_group(df: pd.DataFrame, group_col: str, value_col: str, order: Sequence[str] | None = None,
+                         log_x: bool = False, ref_line: float | None = None, ref_label: str | None = None,
+                         title: str = "Values by group", xlabel: str = "Value", ylabel: str = "Group",
+                         name: str = "values_by_group",
+                         out_dir: Path | None = None) -> tuple[plt.Figure, Path]:
+    """One dot per row, one line per group, with the group median as a black tick.
+
+    Better than a box plot when some groups have only a few values: every value stays visible.
+
+    Args:
+        df: data with one row per observation.
+        group_col: column with the group (e.g. class_name).
+        value_col: numeric column to plot (e.g. duration_sec).
+        order: order of the groups top to bottom (default: sorted by median, largest first).
+        log_x: use a log scale on x (values spanning seconds to minutes).
+        ref_line: optional vertical reference line (e.g. the 8 s segment length), with ref_label.
+        title, xlabel, ylabel, name, out_dir: figure text, file name and folder.
+
+    Returns:
+        (figure, saved path).
+    """
+    medians = df.groupby(group_col)[value_col].median()
+    order = list(order) if order is not None else list(medians.sort_values(ascending=False).index)
+    rng = np.random.default_rng(42)  # small vertical jitter so overlapping dots stay visible
+    fig, ax = plt.subplots(figsize=(7.5, 0.42 * len(order) + 1.2))
+    for i, group in enumerate(order):
+        values = df.loc[df[group_col] == group, value_col]
+        ax.scatter(values, i + rng.uniform(-0.15, 0.15, len(values)), s=28, color=PALETTE[0],
+                   alpha=0.7, edgecolor="white", linewidth=0.6, label="One event" if i == 0 else None)
+        ax.plot([medians[group]] * 2, [i - 0.3, i + 0.3], color="black", linewidth=2.2,
+                label="Median" if i == 0 else None)
+    if ref_line is not None:
+        ax.axvline(ref_line, color=GREY, linestyle="--", linewidth=1.2, label=ref_label)
+    if log_x:
+        ax.set_xscale("log")
+    ax.set_yticks(range(len(order)), [f"{g} (n={int((df[group_col] == g).sum())})" for g in order])
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    _label(ax, title, xlabel, ylabel)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12 - 0.6 / len(order)), ncol=3)
+    return fig, save_figure(fig, name, out_dir)
+
+
+def plot_histogram(values: Sequence[float], bins: int | Sequence[float] = 30, log_x: bool = False,
+                   ref_line: float | None = None, ref_label: str | None = None,
+                   title: str = "Histogram", xlabel: str = "Value", ylabel: str = "Count",
+                   name: str = "histogram", out_dir: Path | None = None) -> tuple[plt.Figure, Path]:
+    """Histogram of one variable, with an optional vertical reference line (e.g. the median or 8 s).
+
+    Args:
+        values: the numbers to count.
+        bins: number of bins or explicit bin edges. With log_x, bins are spaced evenly on the log scale.
+        log_x: log scale on x, for values spanning several orders of magnitude.
+        ref_line, ref_label: optional dashed vertical line and its legend text.
+        title, xlabel, ylabel, name, out_dir: figure text, file name and folder.
+
+    Returns:
+        (figure, saved path).
+    """
+    values = np.asarray(values, dtype=float)
+    if log_x and isinstance(bins, int):
+        positive = values[values > 0]
+        bins = np.geomspace(positive.min(), positive.max(), bins + 1)
+    fig, ax = plt.subplots()
+    ax.hist(values, bins=bins, color=PALETTE[0], edgecolor="white", linewidth=0.8)
+    if ref_line is not None:
+        ax.axvline(ref_line, color=GREY, linestyle="--", linewidth=1.2, label=ref_label)
+        if ref_label:
+            ax.legend()
+    if log_x:
+        ax.set_xscale("log")
+    ax.grid(axis="x", visible=False)
+    _label(ax, title, xlabel, ylabel)
+    return fig, save_figure(fig, name, out_dir)
