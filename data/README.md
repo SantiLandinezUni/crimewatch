@@ -47,6 +47,8 @@ data/
 ├── raw/              videos (gitignored)
 ├── frames/           <video_id>/000001.jpg ... at 2 fps, 224x224, plus meta.json (gitignored, crimewatch.frames)
 ├── features/         resnet18/<video_id>.npy, float16, shape (n_frames, 512) (gitignored, crimewatch.features)
+│   ├── i3d/          {train,test}/<video_id>_i3d.npy, raw 10-crop I3D, ~10 GB (cluster only, download_i3d.slurm)
+│   └── i3d_mean/     the same averaged over the 10 crops, float16, ~0.5 GB (shared, --export-i3d-mean)
 ├── metadata.csv      one row per video (gitignored, crimewatch.frames --merge)
 ├── metadata_shards/  one CSV per parallel job, merged into metadata.csv (gitignored)
 ├── dev_subset/       a few videos per class with the same layout (gitignored, crimewatch.share)
@@ -82,6 +84,84 @@ bash scripts/package_for_team.sh
 - **Resumable:** both steps skip videos that are already done, so a killed job can simply be re-run.
 - **Dev subset:** teammates download it and set `CRIMEWATCH_DATA_DIR=<dev_subset folder>`; their code then
   runs unchanged on the small copy.
+
+## I3D features (MIL model)
+
+The MIL model uses pre-extracted I3D features, like most weakly-supervised UCF-Crime papers, instead of
+our ResNet-18 features. We do not compute them: `scripts/download_i3d.slurm` downloads them on the cluster.
+
+### Source
+
+RTFM (Tian et al., ICCV 2021) released 10-crop I3D features of UCF-Crime, but on 10 Nov 2026 all four links
+in the [RTFM README](https://github.com/tianyu0207/RTFM) (Google Drive and OneDrive) returned 404, and the
+[DeepMIL](https://github.com/Roc-Ng/DeepMIL) SharePoint folder asked for a Xidian University login.
+We use the only public copy we found:
+
+- <https://huggingface.co/datasets/jinmang2/ucf_crime_tencrop_i3d_seg32>, branch `authors`,
+  commit `79a6542a44a09b377bafb7cf596230e0703b0b8d` (pinned in the script, so the files cannot change under us)
+- `train.zip`: 4,220,942,192 bytes, SHA-256 `642ff1e868e1291be32a31085a0c9e9b12444b45eebaa622d84396c41f7175f4`
+- `test.zip`: 5,704,494,592 bytes, SHA-256 `16be05bbb0f52d24ee929524b92fb5cd4a571a564bf121571dff7dc0e93e6cb2`
+
+**What we could and could not check.** The copy has three branches (`main`, `tushar-n`, `authors`) with
+*different* numbers. That `authors` holds RTFM's own features comes only from the branch name and the
+commit message ("Upload train features for authors"): the originals are gone, so we cannot compare.
+According to the RTFM README, the features come from the I3D ResNet-50 of
+[Tushar-N/pytorch-resnet3d](https://github.com/Tushar-N/pytorch-resnet3d) with 10-crop augmentation.
+They come from a fixed pretrained network, not from a model trained on our split, so they do not depend
+on our train/val/test split.
+
+### Coverage and file names
+
+Files are named `<video_id>_i3d.npy` (`Abuse001_x264_i3d.npy` → `Abuse001_x264`). `train.zip` has exactly
+the 1610 videos of `Anomaly_Train.txt` and `test.zip` exactly the 290 of `Anomaly_Test.txt`: all 1900 of our
+videos, none missing, none extra (checked from the zips' file lists before downloading; the job checks
+again with `--check-i3d`). Our val videos are part of the official train split, so they are in `train/`.
+
+### Shapes
+
+| Folder | Where | Official split | Array in the file | `load_i3d` returns |
+|---|---|---|---|---|
+| `i3d/train/` | cluster only | train (our train + val) | (10 crops, 32 segments, 2048), float32 | (32, 2048) float32 |
+| `i3d/test/` | cluster only | test | (T snippets, 10 crops, 2048), float32 | (T, 2048) float32 |
+| `i3d_mean/train/` | cluster + Drive | train (our train + val) | (32, 2048), float16 | (32, 2048) float32 |
+| `i3d_mean/test/` | cluster + Drive | test | (T, 2048), float16 | (T, 2048) float32 |
+
+- The 10 crops (4 corners + centre, and their mirror images) are on **axis 0 in train and axis 1 in test**.
+  `load_i3d` picks the axis from the folder, then averages the crops.
+- **Test row i** = one snippet of 16 consecutive frames at the original frame rate: seconds
+  `[16 i / orig_fps, 16 (i + 1) / orig_fps)` (about 0.53 s at 30 fps; `orig_fps` is in `metadata.csv`).
+- **Train row j** = the average of the snippets in the j-th of 32 equal parts of the video (the uploader's
+  "Segment(32)"), so roughly `[j, j + 1) × duration_s / 32` seconds.
+- `load_i3d(video_id, n_segments=32)` averages test videos into 32 parts the same way, so val and test can
+  be scored alike and a threshold chosen on val carries over to test.
+- These are **not** our 2 fps / 8 s segments (CLAUDE.md): an exception, because the features come pre-extracted.
+
+### Licence and citation
+
+Neither the Hugging Face copy nor the RTFM repo states a licence. The features are derived from UCF-Crime
+(research use only), so the same rules apply: team-only Drive folder, no redistribution. Cite:
+
+> Tian, Y., Pang, G., Chen, Y., Singh, R., Verjans, J. W., & Carneiro, G. (2021). Weakly-supervised Video
+> Anomaly Detection with Robust Temporal Feature Magnitude Learning. *Proceedings of the IEEE/CVF
+> International Conference on Computer Vision (ICCV)*.
+>
+> Carreira, J., & Zisserman, A. (2017). Quo Vadis, Action Recognition? A New Model and the Kinetics
+> Dataset. *CVPR*.
+
+### Usage
+
+```bash
+sbatch scripts/download_i3d.slurm                  # cluster: download, unpack, export i3d_mean/, check
+python -m crimewatch.features --check-i3d          # 1900/1900? (add "raw" to check i3d/)
+```
+
+```python
+from crimewatch.features import load_i3d
+x = load_i3d("Abuse001_x264")                      # (32, 2048), from i3d_mean/
+x = load_i3d("Abuse028_x264", n_segments=32)       # test video averaged into 32 parts
+```
+
+Teammates: unzip `features_i3d_mean.zip` from the Drive into `<data dir>/features/`.
 
 ## Licence and citation
 

@@ -17,6 +17,8 @@ DATA_DIR: Path = Path(os.environ.get("CRIMEWATCH_DATA_DIR", PROJECT_ROOT / "data
 RAW_DIR: Path = DATA_DIR / "raw"            # original .mp4 videos (gitignored)
 FRAMES_DIR: Path = DATA_DIR / "frames"      # JPEGs at FPS frames per second, IMG_SIZE x IMG_SIZE (gitignored)
 FEATURES_DIR: Path = DATA_DIR / "features"  # cached ResNet-18 / I3D features (gitignored)
+I3D_DIR: Path = FEATURES_DIR / "i3d"            # downloaded 10-crop I3D features, ~10 GB (cluster only)
+I3D_MEAN_DIR: Path = FEATURES_DIR / "i3d_mean"  # same features averaged over the crops, float16 (shared)
 METADATA_PATH: Path = DATA_DIR / "metadata.csv"  # one row per video, built by crimewatch.frames --merge
 
 # Small files committed to git. They always stay in the repo, even when CRIMEWATCH_DATA_DIR is set,

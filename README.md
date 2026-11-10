@@ -423,6 +423,15 @@ TODO.
   (<https://pytorch.org/vision/stable/models/generated/torchvision.models.resnet18.html>), used in
   `crimewatch.features`.
 - FFmpeg (<https://ffmpeg.org>), used in `crimewatch.frames` for frame extraction.
+- Tian, Y., Pang, G., Chen, Y., Singh, R., Verjans, J. W., & Carneiro, G. (2021). Weakly-supervised Video
+  Anomaly Detection with Robust Temporal Feature Magnitude Learning. *ICCV*. Their 10-crop I3D features
+  of UCF-Crime, downloaded from a third-party copy
+  (<https://huggingface.co/datasets/jinmang2/ucf_crime_tencrop_i3d_seg32>, branch `authors`) because the
+  original links are dead; see `data/README.md`, "I3D features". `resample_segments` in
+  `crimewatch.features` follows `process_feat` in RTFM's code (<https://github.com/tianyu0207/RTFM>).
+- Carreira, J., & Zisserman, A. (2017). Quo Vadis, Action Recognition? A New Model and the Kinetics
+  Dataset. *CVPR*. The I3D network behind those features (ResNet-50 version from
+  <https://github.com/Tushar-N/pytorch-resnet3d>, according to the RTFM README).
 - TODO: every other pretrained model and external code used, added when used.
 
 ## AI-use declaration
