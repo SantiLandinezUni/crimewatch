@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Package the processed data for the team's Google Drive folder.
 #
-# Makes three files in <data dir>/package/ (or the folder given as first argument):
+# Makes these files in <data dir>/package/ (or the folder given as first argument):
 #   features_resnet18.zip     all ResNet-18 features, one <video_id>.npy per video
 #   frames_16_per_video.zip   16 evenly spaced frames per video (to look at the data, not to train)
 #   metadata.csv              one row per video (rel_path, class, fps, duration, ...)
+#   features_i3d_mean.zip     I3D features averaged over the 10 crops, float16, ~0.5 GB (only if
+#                             features/i3d_mean exists: download_i3d.slurm). The raw 10-crop features/i3d
+#                             (~10 GB) stay on the cluster and are never packaged.
 #
 # Usage (from the project root, conda env "crimewatch" active):
 #   bash scripts/package_for_team.sh                 # uses data/ (or $CRIMEWATCH_DATA_DIR)
@@ -31,12 +34,12 @@ for path in "$DATA_DIR/features/resnet18" "$DATA_DIR/frames" "$DATA_DIR/metadata
 done
 
 # 1. Features. "cd" first so the zip contains resnet18/<video_id>.npy, not the full cluster path.
-echo "[1/3] Zipping features..."
+echo "[1/4] Zipping features..."
 rm -f "$OUT_DIR/features_resnet18.zip"
 (cd "$DATA_DIR/features" && zip -r -q "$OUT_DIR/features_resnet18.zip" resnet18)
 
 # 2. Frames. Copy 16 frames per video into a temporary folder, zip it, then delete the copy.
-echo "[2/3] Sampling and zipping 16 frames per video..."
+echo "[2/4] Sampling and zipping 16 frames per video..."
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT   # delete the temporary folder even if the script fails
 "$PYTHON" -m crimewatch.share sample-frames --frames-dir "$DATA_DIR/frames" \
@@ -45,8 +48,18 @@ rm -f "$OUT_DIR/frames_16_per_video.zip"
 (cd "$STAGING" && zip -r -q "$OUT_DIR/frames_16_per_video.zip" frames_16_per_video)
 
 # 3. Metadata.
-echo "[3/3] Copying metadata.csv..."
+echo "[3/4] Copying metadata.csv..."
 cp "$DATA_DIR/metadata.csv" "$OUT_DIR/metadata.csv"
+
+# 4. Crop-averaged I3D features, optional so the script still works before the I3D download.
+#    The zip contains i3d_mean/train/<video_id>_i3d.npy and i3d_mean/test/<video_id>_i3d.npy.
+rm -f "$OUT_DIR/features_i3d_mean.zip"
+if [ -d "$DATA_DIR/features/i3d_mean" ]; then
+    echo "[4/4] Zipping crop-averaged I3D features..."
+    (cd "$DATA_DIR/features" && zip -r -q "$OUT_DIR/features_i3d_mean.zip" i3d_mean)
+else
+    echo "[4/4] No $DATA_DIR/features/i3d_mean (run scripts/download_i3d.slurm first): skipped"
+fi
 
 echo "Done. Upload these files to the team-only Drive folder:"
 ls -lh "$OUT_DIR"

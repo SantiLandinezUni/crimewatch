@@ -73,3 +73,19 @@ def test_package_for_team_script(data_dir, tmp_path):
     with zipfile.ZipFile(tmp_path / "pkg" / "frames_16_per_video.zip") as zf:
         assert len([n for n in zf.namelist() if n.endswith(".jpg")]) == 8  # 5 + 3 frames, fewer than 16 each
     assert (tmp_path / "pkg" / "metadata.csv").exists()
+    assert not (tmp_path / "pkg" / "features_i3d_mean.zip").exists()  # no I3D yet: step skipped
+
+
+@pytest.mark.skipif(shutil.which("zip") is None or shutil.which("bash") is None, reason="needs bash and zip")
+def test_package_for_team_zips_only_the_averaged_i3d_features(data_dir, tmp_path):
+    for folder, shape in [("i3d", (10, 32, 2048)), ("i3d_mean", (32, 2048))]:  # raw and crop-averaged
+        (data_dir / "features" / folder / "train").mkdir(parents=True)
+        np.save(data_dir / "features" / folder / "train" / "Abuse001_x264_i3d.npy", np.zeros(shape, dtype=np.float16))
+    env = {**os.environ, "CRIMEWATCH_DATA_DIR": str(data_dir), "PYTHON": sys.executable}
+    script = config.PROJECT_ROOT / "scripts" / "package_for_team.sh"
+    subprocess.run(["bash", str(script), str(tmp_path / "pkg")], env=env, check=True, capture_output=True)
+    with zipfile.ZipFile(tmp_path / "pkg" / "features_i3d_mean.zip") as zf:
+        assert sorted(zf.namelist()) == ["i3d_mean/", "i3d_mean/train/", "i3d_mean/train/Abuse001_x264_i3d.npy"]
+    for name in ["features_resnet18.zip", "frames_16_per_video.zip"]:  # the raw i3d/ is in no zip
+        with zipfile.ZipFile(tmp_path / "pkg" / name) as zf:
+            assert not any("i3d" in n for n in zf.namelist())
