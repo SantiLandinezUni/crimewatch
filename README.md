@@ -38,7 +38,7 @@ crimewatch/
 │   ├── viz.py             shared plot style
 │   ├── models/            base.py (common interface), baseline, cnn, temporal, mil
 │   ├── train_*.py         training scripts
-│   └── app/               Streamlit prototype
+│   └── app/               Streamlit prototype (streamlit_app.py page, pipeline.py logic, dummy.py demo model)
 ├── scripts/               SLURM job files for the cluster (see "Running on the IE cluster")
 ├── logs/                  SLURM job logs (gitignored)
 ├── docs/                  report section drafts
@@ -356,6 +356,54 @@ pytest -q
 
 Seeds are fixed (`set_seed(42)`); the validation set is 15% of the official training videos,
 stratified by class, and the test split is used only for the final evaluation.
+
+## Run the prototype
+
+An operator dashboard for shopping-centre security teams: upload CCTV clips and see them ranked by how
+likely they contain a crime, so the right ones are reviewed first.
+
+```bash
+conda activate crimewatch                                     # the app needs the env's ffmpeg and ffprobe
+streamlit run src/crimewatch/app/streamlit_app.py --server.address localhost
+```
+
+`--server.address localhost` keeps the app on your laptop. Without it, Streamlit also listens on the
+network, so others on the same Wi-Fi could open it. A browser tab opens at `http://localhost:8501`.
+
+**What the operator sees** (screenshots in `results/figures/app_*.png`):
+
+- **Ranking table**: one row per uploaded clip (mp4 or avi), the highest crime probability first, a
+  "⚠ Review first" flag for clips at or above the threshold, the most suspicious 8-second part and
+  the clip length.
+- **Per clip**: the score of every 8-second segment over time, with the threshold line and the top
+  segment highlighted, plus 3 frames from that segment. Every frame goes through
+  `crimewatch.privacy.blur_faces` in strict mode first; UCF frames are small, so they are always
+  fully pixelated.
+- **Sidebar**: model selector, threshold slider (later the threshold chosen on the validation set,
+  read from `results/<model>/metrics.json`) and a "How to read this / limitations" box.
+
+**DEMO - not a real model.** No model is trained yet, so the app runs on `DummyScorer`
+(`src/crimewatch/app/dummy.py`): random but smooth scores, seeded from the clip's features, so the same
+clip gets the same curve on the same device (MPS and CPU give slightly different features, so
+different curves). The red banner says so on every page.
+
+**Privacy.** Each clip is processed in a temporary folder that is deleted right after scoring; only the
+scores and the blurred frames stay in memory for the browser session. Clips longer than 10 minutes are
+refused before any processing. Streamlit's usage statistics and developer toolbar are turned off in
+`.streamlit/config.toml`. No face recognition, no identification of people.
+
+**Speed.** Measured on Santi's MacBook with the pretrained ResNet-18, model already loaded: 2.9 s on MPS
+and 6.2 s on CPU for a 2-minute UCF clip (frame extraction + features + scoring + blurring).
+
+**How it works.** `streamlit_app.py` only lays out the page; the logic is in
+`crimewatch.app.pipeline` (tested in `tests/test_app.py`): clip → 2 fps frames (`crimewatch.frames`) →
+ResNet-18 features (`crimewatch.features`) → segments of 16 frames → `scorer.predict_segments` → video
+score = max over segments → ranking.
+
+**Plugging in a trained model.** Subclass `crimewatch.models.base.VideoScorer` (input: features of shape
+`(n_segments, 16, 512)`), save its outputs to `results/<model_name>/` (with a `threshold` key in
+`metrics.json`) and its checkpoint as `results/checkpoints/<model_name>.<ext>`, then add one line to
+`MODEL_LOADERS` in `crimewatch/app/pipeline.py`. The model then appears in the selector.
 
 ## Results
 
