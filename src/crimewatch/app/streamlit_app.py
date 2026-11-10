@@ -82,7 +82,7 @@ def analyse(files, model: str) -> None:
                 except pipeline.ClipTooLongError as err:
                     errors[key] = str(err)
                 except Exception as err:  # a broken or unreadable file must not stop the other clips
-                    errors[key] = f"{f.name} could not be read as a video ({type(err).__name__})."
+                    errors[key] = f"{f.name} could not be analysed: {type(err).__name__}: {str(err)[:200]}"
         status.update(label=f"Analysed {len(todo)} clip(s)", state="complete", expanded=False)
 
 
@@ -127,6 +127,11 @@ def main() -> None:
     if model == pipeline.DEMO_MODEL:
         st.error(f"**{DEMO_LABEL}.** No trained model is plugged in yet: the scores below are random (but smooth) "
                  "and mean nothing. They only show how the dashboard works.", icon="⚠️")
+
+    if missing := pipeline.missing_tools():
+        st.error(f"{' and '.join(missing)} not found. Start the app from the activated env: "
+                 "`conda activate crimewatch`, then `streamlit run src/crimewatch/app/streamlit_app.py`.")
+        return
 
     files = st.file_uploader(f"Upload CCTV clips (mp4 or avi, up to {pipeline.format_time(pipeline.MAX_CLIP_SECONDS)} each)",
                              type=["mp4", "avi"], accept_multiple_files=True)

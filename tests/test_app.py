@@ -140,7 +140,12 @@ def test_segment_table_cuts_the_last_segment_at_the_end():
     assert df["end_sec"].tolist() == [8.0, 10.0]
 
 
-@pytest.mark.parametrize("seconds, expected", [(0, "0:00"), (75.4, "1:15"), (600, "10:00"), (3725, "1:02:05")])
+def test_missing_tools(monkeypatch):
+    monkeypatch.setattr(pipeline.shutil, "which", lambda tool: None if tool == "ffprobe" else f"/bin/{tool}")
+    assert pipeline.missing_tools() == ["ffprobe"]
+
+
+@pytest.mark.parametrize("seconds, expected",[(0, "0:00"), (75.4, "1:15"), (600, "10:00"), (3725, "1:02:05")])
 def test_format_time(seconds, expected):
     assert pipeline.format_time(seconds) == expected
 

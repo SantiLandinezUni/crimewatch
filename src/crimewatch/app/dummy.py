@@ -31,7 +31,7 @@ class DummyScorer(VideoScorer):
     """
 
     input_kind: str = "features"
-    name: str = f"DummyScorer ({DEMO_LABEL})"
+    name: str = f"{DEMO_LABEL} (DummyScorer)"  # warning first: long names are cut off in the selector
 
     def __init__(self, memory: float = 0.85, noise: float = 0.9, offset: float = -1.2, window: int = 3) -> None:
         """Set the shape of the random curve.

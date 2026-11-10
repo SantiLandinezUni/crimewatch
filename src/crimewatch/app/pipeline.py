@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -75,6 +76,15 @@ class ClipResult:
 
 
 # ---------------------------------------------------------------- small helpers
+
+def missing_tools() -> list[str]:
+    """Return the video tools the pipeline needs but cannot find (ffmpeg, ffprobe); empty if all are there.
+
+    They come with the conda env, so they are missing when the app is started without
+    `conda activate crimewatch`.
+    """
+    return [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
+
 
 def format_time(seconds: float) -> str:
     """Write a time as m:ss (e.g. 75.4 -> '1:15'), or h:mm:ss from one hour on."""
