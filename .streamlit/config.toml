@@ -1,0 +1,9 @@
+# Streamlit settings for the CrimeWatch prototype, read when you run `streamlit run` from the project root.
+
+[browser]
+# Streamlit sends anonymous usage statistics by default. The app handles CCTV footage, so it sends nothing.
+gatherUsageStats = false
+
+[client]
+# Hide Streamlit's developer toolbar (Deploy button, rerun menu): operators only need the dashboard.
+toolbarMode = "minimal"
