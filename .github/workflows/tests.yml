@@ -8,6 +8,7 @@ on:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    timeout-minutes: 15   # a hung step fails the job after 15 min instead of GitHub's default 6 h
     steps:
       - uses: actions/checkout@v4
 
@@ -17,8 +18,53 @@ jobs:
           cache: pip
 
       # The frame tests call ffmpeg and ffprobe; without them pytest skips those tests.
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Main method: ffmpeg from conda-forge (the same channel as environment.yml), installed with
+      # micromamba. It does not use Ubuntu's apt mirrors, which hung twice on security.ubuntu.com, and
+      # the environment is cached, so later runs restore it from GitHub's cache without downloading.
+      # The action is pinned to the commit of its v3.2.1 tag: a tag can be moved, a commit cannot.
+      - name: Install ffmpeg (conda-forge)
+        id: ffmpeg-conda
+        continue-on-error: true   # if this fails or times out, the apt fallback below runs
+        timeout-minutes: 5
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39  # v3.2.1
+        with:
+          micromamba-version: "2.10.0-0"
+          environment-name: ffmpeg
+          create-args: -c conda-forge --override-channels ffmpeg
+          init-shell: none
+          cache-environment: true
+
+      # Put ONLY ffmpeg and ffprobe on PATH (links in a folder of their own), not the whole conda
+      # environment, so nothing else in it can replace the runner's own tools or setup-python's Python.
+      # Running both once here means a broken install also sends us to the fallback.
+      - name: Put conda-forge ffmpeg on PATH
+        id: ffmpeg-path
+        if: steps.ffmpeg-conda.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          mkdir -p "$RUNNER_TEMP/ffmpeg-bin"
+          for tool in ffmpeg ffprobe; do
+            ln -sf "${{ steps.ffmpeg-conda.outputs.environment-path }}/bin/$tool" "$RUNNER_TEMP/ffmpeg-bin/$tool"
+            "$RUNNER_TEMP/ffmpeg-bin/$tool" -version > /dev/null
+          done
+          echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
+
+      # Fallback only: runs when the conda-forge install or the PATH step did not succeed
+      # (a skipped step also counts as "not success"). Retries each download up to 3 times.
+      - name: Install ffmpeg (fallback, apt)
+        if: steps.ffmpeg-path.outcome != 'success'
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg
+
+      # Fails the job if neither method worked, instead of letting pytest silently skip the frame tests.
+      - name: Show ffmpeg and ffprobe versions
+        run: |
+          command -v ffmpeg ffprobe
+          ffmpeg -version
+          ffprobe -version
 
       # CPU-only PyTorch: much smaller than the default CUDA build and enough for the tiny test data.
       - name: Install CPU PyTorch
