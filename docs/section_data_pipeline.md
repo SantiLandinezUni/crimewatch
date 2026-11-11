@@ -2,9 +2,8 @@
 Draft v1, Santi, 11 Nov 2026. Branch santi/report-drafts.
 Placement: the outline has no slot for this yet. Agree with Carla (Section 3, "Preprocessing") and
 Hamza (page budget) whether it becomes a subsection of 3 or an appendix.
-Sources of the numbers: data/README.md, README.md (steps 7-8), scripts/*.slurm, scripts/verify_download.sh.
-From cluster logs (gitignored, not in the repo): 50 Normal_Videos_event skipped; frames job ~6 min,
-0 failures, 17 GB of frames.
+Sources of the numbers: data/README.md (run results: section "Pipeline runs", copied from the cluster
+logs), README.md (steps 7-8), scripts/*.slurm, scripts/verify_download.sh.
 -->
 
 # Data pipeline: from the official archive to cached features
@@ -36,14 +35,15 @@ float16. We cache these vectors because the baseline and the temporal models kee
 frozen: computing them once replaces a CNN forward pass at every training epoch, which makes training
 feasible on laptops, and float16 halves the disk space at a precision sufficient for these inputs.
 The backbone was never trained on UCF-Crime, so caching introduces no leakage between splits.
-**[PENDING: runtime and coverage of the features job, from `logs/features_*.out`.]**
+The features were computed by 4 GPU tasks, at most 2 running at a time, each taking between 3:20 and
+6:21 minutes, and cover all 1,900 videos.
 
 **Public I3D features.** For the MIL extension we follow most weakly supervised work on UCF-Crime and
-use the 10-crop I3D features (Carreira & Zisserman, 2017) released with RTFM (Tian et al., 2021).
+use 10-crop I3D features (Carreira & Zisserman, 2017) distributed as RTFM's features (Tian et al., 2021).
 RTFM's own links no longer work, so we use a public Hugging Face mirror, pinned to one commit and
 verified with a SHA-256 checksum per file. That the mirror holds RTFM's own features rests only on
 its branch name and commit message, since the originals can no longer be compared. We average the
-10 crops into one 2048-dimensional vector per segment (float16, about 0.5 GB instead of 10 GB).
+10 crops into one 2048-dimensional vector per segment (float16, 495 MB instead of 9.3 GB).
 Coverage is complete: 1,900 of 1,900 videos, each in its correct official split.
 
 **Reproducibility.** Each step is a package module with a command-line entry point and a matching
