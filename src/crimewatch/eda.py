@@ -13,7 +13,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
+import cv2
+import numpy as np
 import pandas as pd
+from PIL import Image
 
 from crimewatch import config
 from crimewatch.frames import class_name_of
@@ -120,3 +123,165 @@ def events_per_video(events: pd.DataFrame, videos: pd.DataFrame) -> pd.Series:
     """
     crime_test = videos[(videos["split"] == "test") & (videos["label"] == 1)]["video_id"]
     return events.groupby("video_id").size().reindex(crime_test, fill_value=0)
+
+
+# ---------------------------------------------------------------- comparison with the paper
+
+# Table 2 of Sultani, Chen & Shah (2018), "Number of videos of each anomaly in our dataset. Numbers in
+# brackets represent the number of videos in the training set." Read from arXiv 1801.04264v3 (HTML),
+# https://arxiv.org/abs/1801.04264. {class: (total videos, training videos)}; test = total - training.
+PAPER_TABLE2: dict[str, tuple[int, int]] = {
+    "Abuse": (50, 48), "Arrest": (50, 45), "Arson": (50, 41), "Assault": (50, 47),
+    "Burglary": (100, 87), "Explosion": (50, 29), "Fighting": (50, 45), "RoadAccidents": (150, 127),
+    "Robbery": (150, 145), "Shooting": (50, 27), "Shoplifting": (50, 29), "Stealing": (100, 95),
+    "Vandalism": (50, 45), "Normal": (950, 800),
+}
+
+
+def paper_count_comparison(videos: pd.DataFrame) -> pd.DataFrame:
+    """Compare our videos per class and official split with Table 2 of the paper.
+
+    Args:
+        videos: output of load_official_videos (official train / test, before our val split).
+
+    Returns:
+        DataFrame indexed by class (config.CLASS_NAMES order) with paper_train, paper_test, ours_train,
+        ours_test and match (True when both splits agree).
+    """
+    counts = pd.crosstab(videos["class_name"], videos["split"])
+    rows = []
+    for name in config.CLASS_NAMES:
+        total, train = PAPER_TABLE2[name]
+        ours_train = int(counts.loc[name, "train"]) if name in counts.index else 0
+        ours_test = int(counts.loc[name, "test"]) if name in counts.index else 0
+        rows.append({"class_name": name, "paper_train": train, "paper_test": total - train,
+                     "ours_train": ours_train, "ours_test": ours_test})
+    table = pd.DataFrame(rows).set_index("class_name")
+    table["match"] = (table["paper_train"] == table["ours_train"]) & (table["paper_test"] == table["ours_test"])
+    return table
+
+
+# ---------------------------------------------------------------- video properties
+
+def load_split_csvs(splits_dir: str | Path = config.SPLITS_DIR) -> pd.DataFrame:
+    """Our three splits (train / val / test CSVs written by crimewatch.splits) stacked in one table."""
+    return pd.concat([pd.read_csv(Path(splits_dir) / f"{s}.csv") for s in ("train", "val", "test")],
+                     ignore_index=True)
+
+
+def load_video_table(metadata_path: str | Path = config.METADATA_PATH,
+                     splits_dir: str | Path = config.SPLITS_DIR) -> pd.DataFrame:
+    """One row per video: our split (train / val / test) joined with metadata.csv.
+
+    Adds n_segments: number of 8 s segments (SEGMENT_LEN frames at 2 fps) the video gives. The last
+    segment is padded by repeating the last frame, so a video always has at least one segment.
+
+    Args:
+        metadata_path: metadata.csv from crimewatch.frames (one row per video).
+        splits_dir: folder with train.csv, val.csv, test.csv.
+
+    Returns:
+        DataFrame with the split columns plus orig_fps, n_frames, duration_s, width, height,
+        n_extracted_frames and n_segments.
+
+    Raises:
+        ValueError: if a video of the splits has no metadata row.
+    """
+    meta = pd.read_csv(metadata_path).drop(columns=["rel_path", "class_name"], errors="ignore")
+    table = load_split_csvs(splits_dir).merge(meta, on="video_id", how="left", validate="one_to_one")
+    missing = table["duration_s"].isna().sum()
+    if missing:
+        raise ValueError(f"{missing} videos of the splits have no row in {metadata_path}")
+    table["n_segments"] = -(-table["n_extracted_frames"] // config.SEGMENT_LEN)  # ceiling division
+    return table
+
+
+# ---------------------------------------------------------------- crime coverage
+
+def crime_coverage(events: pd.DataFrame, video_table: pd.DataFrame,
+                   segment_sec: float = config.SEGMENT_LEN / config.FPS) -> pd.DataFrame:
+    """How much of each annotated crime video is actually crime, in seconds and in 8 s segments.
+
+    Args:
+        events: output of load_temporal_annotations (one row per event).
+        video_table: output of load_video_table (needs video_id, class_name, duration_s, n_segments).
+        segment_sec: segment length in seconds (16 frames at 2 fps = 8 s).
+
+    Returns:
+        DataFrame indexed by video_id with class_name, duration_s, crime_sec, coverage (crime_sec /
+        duration_s, at most 1), n_segments, crime_segments (segments overlapping any event) and
+        segment_coverage (crime_segments / n_segments).
+    """
+    info = video_table.set_index("video_id")
+    rows = []
+    for video_id, ev in events.groupby("video_id"):
+        duration = float(info.at[video_id, "duration_s"])
+        n_seg = int(info.at[video_id, "n_segments"])
+        # Some annotations end 1-3 frames after the video's last frame: clip them to the video.
+        starts, ends = ev["start_sec"].clip(0, duration), ev["end_sec"].clip(0, duration)
+        crime_sec = float((ends - starts).sum())
+        seg_start = [k * segment_sec for k in range(n_seg)]
+        crime_segments = sum(any(s < e and s + segment_sec > b for b, e in zip(starts, ends)) for s in seg_start)
+        rows.append({"video_id": video_id, "class_name": info.at[video_id, "class_name"],
+                     "duration_s": duration, "crime_sec": crime_sec, "coverage": min(1.0, crime_sec / duration),
+                     "n_segments": n_seg, "crime_segments": crime_segments,
+                     "segment_coverage": crime_segments / n_seg})
+    return pd.DataFrame(rows).set_index("video_id")
+
+
+# ---------------------------------------------------------------- image quality and lighting
+
+def frame_quality(image: np.ndarray) -> dict[str, float]:
+    """Simple quality and lighting numbers for one RGB uint8 frame (no person is analysed).
+
+    - brightness: mean grey level, 0 (black) to 255 (white). Low values = night or dark scenes.
+    - contrast: standard deviation of the grey levels. Low values = flat, foggy or washed-out images.
+    - sharpness: variance of the Laplacian (an edge detector). Low values = blurry or heavily compressed.
+    - colourfulness: mean absolute difference between colour channels. Close to 0 = black and white
+      (typical of night-vision / infrared CCTV).
+    """
+    rgb = image.astype(np.float32)
+    grey = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    channel_diff = (np.abs(rgb[..., 0] - rgb[..., 1]) + np.abs(rgb[..., 1] - rgb[..., 2])) / 2
+    return {"brightness": float(grey.mean()), "contrast": float(grey.std()),
+            "sharpness": float(cv2.Laplacian(grey, cv2.CV_64F).var()),
+            "colourfulness": float(channel_diff.mean())}
+
+
+def video_quality_table(frames_dir: str | Path, video_ids: list[str]) -> pd.DataFrame:
+    """Median of frame_quality over the sampled frames of each video (e.g. frames_16_per_video).
+
+    Args:
+        frames_dir: folder with one sub-folder of JPEG frames per video_id.
+        video_ids: videos to measure; videos without frames are skipped.
+
+    Returns:
+        DataFrame indexed by video_id with brightness, contrast, sharpness, colourfulness and n_sampled_frames.
+    """
+    rows = []
+    for video_id in video_ids:
+        paths = sorted((Path(frames_dir) / video_id).glob("*.jpg"))
+        if not paths:
+            continue
+        values = []
+        for path in paths:
+            with Image.open(path) as img:
+                values.append(frame_quality(np.asarray(img.convert("RGB"))))
+        row = pd.DataFrame(values).median().to_dict()
+        rows.append({"video_id": video_id, **row, "n_sampled_frames": len(paths)})
+    return pd.DataFrame(rows).set_index("video_id")
+
+
+# ---------------------------------------------------------------- features
+
+def mean_features(features_dir: str | Path, video_ids: list[str]) -> np.ndarray:
+    """Average the per-frame ResNet-18 features of each video into one vector.
+
+    Args:
+        features_dir: folder with one <video_id>.npy of shape (n_frames, 512) per video.
+        video_ids: videos to load, in the order of the returned rows.
+
+    Returns:
+        float32 array of shape (len(video_ids), feature_dim).
+    """
+    return np.stack([np.load(Path(features_dir) / f"{v}.npy").astype(np.float32).mean(axis=0) for v in video_ids])
