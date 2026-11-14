@@ -17,7 +17,7 @@ evaluation without leakage, working prototype, reproducible Session 6 package st
   notebooks/02_baseline.ipynb, notebooks/05_mil.ipynb
 - Massimo: datasets.py, models/cnn.py, train_cnn.py, notebooks/03_cnn_frames.ipynb
 - Sofia: models/temporal.py, train_temporal.py, notebooks/04_temporal.ipynb
-- Carla: privacy.py, viz.py, notebooks/01_eda.ipynb, notebooks/06_error_analysis.ipynb
+- Carla: privacy.py, viz.py, notebooks/01_eda.ipynb, notebooks/06_error_analysis.ipynb, eda.py
 - Hamza: docs/, results/summary.md
 If a change is needed in someone else's file, stop and tell the user to coordinate.
 

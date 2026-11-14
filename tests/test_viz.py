@@ -89,3 +89,16 @@ def test_eda_plots(tmp_path):
     _check(fig, path, "Values by group")
     fig, path = viz.plot_histogram(events["duration_sec"], bins=5, log_x=True, ref_line=8, out_dir=tmp_path)
     _check(fig, path, "Histogram")
+
+
+def test_plot_embedding(tmp_path):
+    rng = np.random.default_rng(0)
+    points = rng.normal(size=(30, 2))
+    groups = ["Crime"] * 15 + ["Normal"] * 15
+    fig, path = viz.plot_embedding(points, groups, title="t-SNE test", out_dir=tmp_path)
+    _check(fig, path, "t-SNE test")
+    classes = ["Abuse", "Arson", "Normal"] * 10
+    fig, path = viz.plot_embedding(points, classes, small_multiples=True, title="By class",
+                                   name="emb_classes", out_dir=tmp_path)
+    assert path.exists() and fig._suptitle.get_text() == "By class"
+    assert sum(ax.get_visible() for ax in fig.axes) == 3
