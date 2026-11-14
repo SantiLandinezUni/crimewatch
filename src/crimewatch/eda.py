@@ -217,7 +217,7 @@ def crime_coverage(events: pd.DataFrame, video_table: pd.DataFrame,
     for video_id, ev in events.groupby("video_id"):
         duration = float(info.at[video_id, "duration_s"])
         n_seg = int(info.at[video_id, "n_segments"])
-        # Some annotations end 1-3 frames after the video's last frame: clip them to the video.
+        # Some annotations end 1 or 2 frames after the video's last frame: clip them to the video.
         starts, ends = ev["start_sec"].clip(0, duration), ev["end_sec"].clip(0, duration)
         crime_sec = float((ends - starts).sum())
         seg_start = [k * segment_sec for k in range(n_seg)]

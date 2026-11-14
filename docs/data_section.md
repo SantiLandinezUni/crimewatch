@@ -96,7 +96,7 @@ section.
 - **Shortcuts**: camera type and image quality partly predict the label (Section 3.5).
 - **Small test classes**: seven crime classes have at most five test videos.
 - **Train/test shift** in the class mix, and a balanced dataset unlike real footage.
-- **Annotations**: only test videos are annotated in time; five events end 1-3 frames after the
+- **Annotations**: only test videos are annotated in time; five events end 1 or 2 frames after the
   video's last frame and are clipped.
 - **Setting**: UCF-Crime comes from many places (streets, shops, homes), not shopping centres.
 - **Privacy**: the footage shows real people. We never show raw frames; any frame shown goes through
