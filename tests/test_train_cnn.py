@@ -165,3 +165,84 @@ def test_dev_runs_go_to_a_separate_folder(fake_project):
     folder = tc.main(QUICK + ["--skip-missing"])
     assert folder == config.RESULTS_DIR / "_dev" / "cnn_resnet18_binary_dev"
     assert metrics.build_comparison_table(config.RESULTS_DIR).empty      # not in the comparison table
+
+
+# ---------------------------------------------------------------- 14-class task
+
+def test_to_segments_keeps_class_probabilities():
+    probs = np.random.default_rng(0).dirichlet(np.ones(14), size=20)          # (20 frames, 14 classes)
+    seg = tc.to_segments(probs)
+    assert seg.shape == (2, 16, 14)
+    assert np.allclose(seg[1, 4:], probs[-1])                                 # padded with the last frame
+
+
+def test_crime_probability_of_a_multiclass_frame_is_one_minus_normal():
+    seg = np.zeros((1, 16, 14))
+    seg[..., 0], seg[..., 3] = 0.25, 0.75                                     # P(Normal) = 0.25
+    assert np.allclose(tc.crime_probs(seg), 0.75)
+    rows = tc.segment_rows("v", seg, n_frames=16)
+    assert rows["score"].tolist() == [0.75]
+
+
+def test_video_class_probs_average_over_frames():
+    seg = np.zeros((1, 16, 14))
+    seg[0, :8, 1], seg[0, 8:, 2] = 1.0, 1.0                                   # half Abuse, half Arrest
+    probs = tc.video_class_probs({"v": seg}, ["v"])
+    assert probs.shape == (1, 14) and np.isclose(probs[0, 1], 0.5) and np.isclose(probs[0, 2], 0.5)
+
+
+def test_multiclass_criterion_uses_weights_or_sampler_not_both():
+    df = pd.DataFrame({"class_name": ["Normal"] * 6 + ["Abuse"] * 2, "label": [0] * 6 + [1] * 2})
+    cpu = torch.device("cpu")
+    weighted = tc.make_criterion("multiclass", df, "weights", cpu)
+    assert isinstance(weighted, torch.nn.CrossEntropyLoss) and weighted.weight[1] > weighted.weight[0]
+    assert tc.make_criterion("multiclass", df, "sampler", cpu).weight is None
+    assert isinstance(tc.make_criterion("binary", df, "weights", cpu), torch.nn.BCEWithLogitsLoss)
+
+
+def test_sampler_loader_draws_rare_classes_as_often_as_normal(fake_project):
+    df = pd.read_csv(config.SPLITS_DIR / "train.csv")          # 2 Normal, 1 Abuse, 1 Arson
+    loader = tc.make_train_loader(df, config.FRAMES_DIR, "multiclass", frames_per_video=300, augment=False,
+                                  batch_size=4, num_workers=0, use_sampler=True)
+    assert len(loader.sampler) == 300 * len(df)
+    drawn = df["class_name"].iloc[list(loader.sampler)].value_counts(normalize=True)
+    assert all(abs(share - 1 / 3) < 0.05 for share in drawn)  # 3 classes, about a third each
+
+
+def test_multiclass_main_compares_balances_on_validation_and_saves_everything(fake_project):
+    folder = tc.main(QUICK + ["--task", "multiclass"])
+    assert folder == config.RESULTS_DIR / "cnn_resnet18_multiclass"
+    for f in ["metrics.json", "config.json", "predictions.csv", "segment_scores.csv", "history.csv",
+              "history_weights.csv", "history_sampler.csv", "class_predictions.csv"]:
+        assert (folder / f).exists(), f
+
+    m = json.loads((folder / "metrics.json").read_text())
+    assert m["balance"] in ("weights", "sampler")
+    assert set(m["val_macro_f1_by_balance"]) == {"weights", "sampler"}
+    assert m["balance"] == max(m["val_macro_f1_by_balance"], key=m["val_macro_f1_by_balance"].get)
+    assert 0 <= m["macro_f1"] <= 1 and set(m["per_class"]) == set(config.CLASS_NAMES)
+    assert m["aggregation"] == "mean" and 0 <= m["roc_auc"] <= 1     # binary metrics from 1 - P(Normal)
+
+    preds = pd.read_csv(folder / "predictions.csv")
+    assert list(preds.columns) == metrics.PREDICTION_COLUMNS
+    classes = pd.read_csv(folder / "class_predictions.csv")
+    assert set(classes["pred_class"]) <= set(config.CLASS_NAMES)
+    assert sorted(classes["split"].unique()) == ["test", "val"]
+    assert pd.read_csv(folder / "history.csv").columns.tolist()[:5] == \
+        ["epoch", "stage", "train_loss", "val_loss", "val_macro_f1"]
+
+    scorer = CNNScorer(FrameCNN("resnet18", n_outputs=14, pretrained=False), torch.device("cpu"))
+    scorer.load(config.CHECKPOINTS_DIR / "cnn_resnet18_multiclass.pt")
+    assert (config.FIGURES_DIR / "cnn_resnet18_multiclass_confusion_matrix.png").exists()
+
+
+def test_multiclass_no_test_never_scores_the_test_split(fake_project, monkeypatch):
+    scored = []
+    original = tc.score_split
+    monkeypatch.setattr(tc, "score_split", lambda model, df, *a, **k: scored.append(set(df["split"])) or
+                        original(model, df, *a, **k))
+    folder = tc.main(QUICK + ["--task", "multiclass", "--balance", "sampler", "--no-test"])
+    assert scored == [{"val"}]
+    summary = json.loads((folder / "val_summary.json").read_text())
+    assert summary["balance"] == "sampler" and "val_macro_f1" in summary
+    assert not (folder / "metrics.json").exists()
