@@ -139,7 +139,12 @@ class CNNScorer(VideoScorer):
     Input for one video: frames of shape (n_segments, 16, 3, H, W), already normalised
     (the eval transform of crimewatch.datasets). Segment score = mean probability of its 16 frames.
     Video score = the frame probabilities aggregated with `method` (mean, max or top3_mean).
+
+    input_kind = "frames" tells the app (crimewatch.app.pipeline.score_video) to pass normalised
+    frames, not ResNet-18 features.
     """
+
+    input_kind: str = "frames"
 
     def __init__(self, model: FrameCNN, device: torch.device | None = None, method: str = "mean",
                  batch_size: int = 64) -> None:

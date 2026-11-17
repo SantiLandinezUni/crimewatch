@@ -1,0 +1,12 @@
+{
+  "val_auc": 0.9169398907103825,
+  "val_auc_by_aggregation": {
+    "mean": 0.9169398907103825,
+    "max": 0.8850409836065574,
+    "top3_mean": 0.8874316939890711
+  },
+  "aggregation": "mean",
+  "threshold": 0.4651420229735474,
+  "threshold_rule": "max_f1",
+  "best_epoch": 6
+}

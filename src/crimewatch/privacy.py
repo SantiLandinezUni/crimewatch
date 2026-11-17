@@ -1,6 +1,6 @@
 """Face blurring: every frame shown in a notebook, figure, the app or slides goes through blur_faces first.
 
-Responsible-AI scope of this module:
+Privacy scope of this module (a privacy-preserving measure, aligned with GDPR data protection principles):
     Faces are *detected* only to find the pixels that must be hidden. Nothing here recognises,
     identifies, compares, embeds, tracks or stores a face or a person. Detected boxes are used
     once to blur the frame and are then thrown away.

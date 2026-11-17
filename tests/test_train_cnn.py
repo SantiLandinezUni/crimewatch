@@ -1,0 +1,167 @@
+"""Tests for crimewatch.train_cnn on a tiny fake dataset (CPU, random weights, nothing downloaded)."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import torch
+from PIL import Image
+
+from crimewatch import config, metrics
+from crimewatch import train_cnn as tc
+from crimewatch.models.cnn import CNNScorer, FrameCNN
+
+# (video_id, class_name, label, n_frames). Test crime ids are real annotated test videos, so the
+# frame-level AUC code path runs with the real annotation file.
+FAKE_SPLITS = {
+    "train": [("Abuse001_x264", "Abuse", 1, 6), ("Arson001_x264", "Arson", 1, 5),
+              ("Normal_Videos001_x264", "Normal", 0, 7), ("Normal_Videos002_x264", "Normal", 0, 4)],
+    "val": [("Abuse008_x264", "Abuse", 1, 18), ("Normal_Videos010_x264", "Normal", 0, 5),
+            ("Normal_Videos011_x264", "Normal", 0, 3)],
+    "test": [("Abuse028_x264", "Abuse", 1, 20), ("Normal_Videos_003_x264", "Normal", 0, 17)],
+}
+
+
+@pytest.fixture
+def fake_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Fake split CSVs + 32x32 JPEG frames, with every output folder of config pointed into tmp_path."""
+    rng = np.random.default_rng(0)
+    splits_dir, frames_dir = tmp_path / "splits", tmp_path / "frames"
+    splits_dir.mkdir()
+    for split, videos in FAKE_SPLITS.items():
+        rows = []
+        for video_id, class_name, label, n in videos:
+            rows.append({"video_id": video_id, "rel_path": f"{class_name}/{video_id}.mp4",
+                         "class_name": class_name, "label": label, "split": split})
+            (frames_dir / video_id).mkdir(parents=True)
+            for i in range(1, n + 1):
+                pixels = rng.integers(0, 256, size=(32, 32, 3), dtype=np.uint8)
+                Image.fromarray(pixels).save(frames_dir / video_id / f"{i:06d}.jpg")
+        pd.DataFrame(rows).to_csv(splits_dir / f"{split}.csv", index=False)
+
+    monkeypatch.setattr(config, "SPLITS_DIR", splits_dir)
+    monkeypatch.setattr(config, "FRAMES_DIR", frames_dir)
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path / "results")
+    monkeypatch.setattr(config, "FIGURES_DIR", tmp_path / "results" / "figures")
+    monkeypatch.setattr(config, "CHECKPOINTS_DIR", tmp_path / "results" / "checkpoints")
+    return tmp_path
+
+
+QUICK = ["--epochs", "2", "--head-epochs", "1", "--batch-size", "4", "--frames-per-video", "1",
+         "--device", "cpu", "--no-pretrained"]
+
+
+# ---------------------------------------------------------------- small helpers
+
+def test_to_segments_pads_by_repeating_the_last_frame():
+    probs = np.arange(20, dtype=float)
+    seg = tc.to_segments(probs)
+    assert seg.shape == (2, 16)
+    assert np.array_equal(seg[0], np.arange(16))
+    assert np.all(seg[1, 4:] == 19)                      # 4 real frames, then 12 copies of the last one
+
+
+def test_to_segments_short_video_gives_one_segment():
+    assert tc.to_segments(np.array([0.2, 0.4])).shape == (1, 16)
+
+
+def test_segment_rows_times_and_scores():
+    seg = tc.to_segments(np.r_[np.zeros(16), np.ones(4)])
+    rows = tc.segment_rows("v", seg, n_frames=20)
+    assert list(rows.columns) == metrics.SEGMENT_COLUMNS
+    assert rows["start_sec"].tolist() == [0.0, 8.0]
+    assert rows["end_sec"].tolist() == [8.0, 10.0]        # last segment ends at the last real frame
+    assert rows["score"].tolist() == [0.0, 1.0]
+
+
+def test_choose_aggregation_picks_the_best_validation_auc():
+    # Crime videos have one very suspicious frame among quiet ones: max separates them, mean does not.
+    segments = {"c1": np.r_[0.95, np.full(15, 0.1)][None], "c2": np.r_[0.9, np.full(15, 0.1)][None],
+                "n1": np.full((1, 16), 0.2), "n2": np.full((1, 16), 0.25)}
+    val = pd.DataFrame({"video_id": ["c1", "c2", "n1", "n2"], "label": [1, 1, 0, 0]})
+    method, aucs = tc.choose_aggregation(segments, val)
+    assert method in ("max", "top3_mean") and aucs[method] == 1.0
+    assert aucs["mean"] < 1.0
+
+
+def test_prediction_rows_match_the_threshold_rule_of_save_results():
+    df = pd.DataFrame({"video_id": ["a", "b"], "split": "val", "label": [1, 0], "class_name": ["Abuse", "Normal"]})
+    rows = tc.prediction_rows(df, np.array([0.7, 0.3]), threshold=0.5)
+    assert list(rows.columns) == metrics.PREDICTION_COLUMNS
+    assert rows["pred"].tolist() == [1, 0]
+
+
+def test_optimizer_stages_use_two_learning_rates():
+    model = FrameCNN("resnet18", pretrained=False)
+    model.freeze_backbone()
+    stage1 = tc.make_optimizer(model, 1, lr_head=1e-3, lr_backbone=1e-4, weight_decay=1e-4)
+    assert [g["lr"] for g in stage1.param_groups] == [1e-3]
+    model.unfreeze_last_block()
+    stage2 = tc.make_optimizer(model, 2, lr_head=1e-3, lr_backbone=1e-4, weight_decay=1e-4)
+    assert [g["lr"] for g in stage2.param_groups] == [1e-3, 1e-4]
+    layer4 = {id(p) for p in model.net.layer4.parameters()}
+    assert {id(p) for p in stage2.param_groups[1]["params"]} == layer4   # only the last block
+
+
+def test_model_name_and_dev_runs():
+    assert tc.model_name_of(tc.parse_args([])) == "cnn_resnet18_binary"
+    assert tc.model_name_of(tc.parse_args(["--freeze-only", "--no-augment"])) == "cnn_resnet18_binary_frozen_noaug"
+    assert tc.model_name_of(tc.parse_args(["--max-videos", "5"])) == "cnn_resnet18_binary_dev"
+
+
+def test_skip_missing_drops_videos_without_frames(fake_project):
+    (fake_project / "frames" / "Arson001_x264").rename(fake_project / "elsewhere")
+    splits = tc.load_splits(config.FRAMES_DIR, max_videos=None, skip_missing=True)
+    assert "Arson001_x264" not in set(splits["train"]["video_id"])
+    assert len(splits["val"]) == 3
+
+
+# ---------------------------------------------------------------- end to end
+
+def test_main_writes_results_in_the_shared_format(fake_project):
+    folder = tc.main(QUICK)
+    assert folder == config.RESULTS_DIR / "cnn_resnet18_binary"
+    for f in ["metrics.json", "config.json", "predictions.csv", "segment_scores.csv", "history.csv"]:
+        assert (folder / f).exists(), f
+
+    preds = pd.read_csv(folder / "predictions.csv")
+    assert list(preds.columns) == metrics.PREDICTION_COLUMNS
+    assert sorted(preds["split"].unique()) == ["test", "val"]          # train videos are never scored
+    assert preds["score"].between(0, 1).all()
+
+    m = json.loads((folder / "metrics.json").read_text())
+    assert m["aggregation"] in ("mean", "max", "top3_mean")
+    assert 0 <= m["roc_auc"] <= 1 and m["n"] == 2
+    assert len(m["test_auc_ci95"]) == 2
+
+    segs = pd.read_csv(folder / "segment_scores.csv")
+    assert set(segs["video_id"]) == {v for v, *_ in FAKE_SPLITS["test"]}    # test only
+    assert len(segs[segs["video_id"] == "Abuse028_x264"]) == 2               # 20 frames -> 2 segments
+
+    history = pd.read_csv(folder / "history.csv")
+    assert history["stage"].tolist() == [1, 2]
+
+    scorer = CNNScorer(FrameCNN("resnet18", pretrained=False), torch.device("cpu"))
+    scorer.load(config.CHECKPOINTS_DIR / "cnn_resnet18_binary.pt")
+    assert scorer.method == m["aggregation"]
+    assert (config.FIGURES_DIR / "cnn_resnet18_binary_learning_curves.png").exists()
+
+
+def test_no_test_flag_never_scores_the_test_split(fake_project, monkeypatch):
+    scored = []
+    original = tc.score_split
+    monkeypatch.setattr(tc, "score_split", lambda model, df, *a, **k: scored.append(set(df["split"])) or
+                        original(model, df, *a, **k))
+    folder = tc.main(QUICK + ["--no-test", "--freeze-only"])
+    assert scored == [{"val"}]
+    assert (folder / "val_summary.json").exists()
+    assert not (folder / "metrics.json").exists() and not (folder / "predictions.csv").exists()
+    assert pd.read_csv(folder / "history.csv")["stage"].tolist() == [1, 1]   # never unfrozen
+
+
+def test_dev_runs_go_to_a_separate_folder(fake_project):
+    folder = tc.main(QUICK + ["--skip-missing"])
+    assert folder == config.RESULTS_DIR / "_dev" / "cnn_resnet18_binary_dev"
+    assert metrics.build_comparison_table(config.RESULTS_DIR).empty      # not in the comparison table
