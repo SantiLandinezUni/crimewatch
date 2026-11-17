@@ -132,9 +132,7 @@ def test_scorer_needing_an_unknown_input_is_rejected_clearly(clip, backbone, mon
 
 def tiny_cnn(method="mean"):
     """An EfficientNet-B0 frame CNN with random weights (nothing downloaded), as the app uses it."""
-    scorer = CNNScorer(FrameCNN("efficientnet_b0", pretrained=False), device=CPU, method=method)
-    scorer.input_kind = "frames"
-    return scorer
+    return CNNScorer(FrameCNN("efficientnet_b0", pretrained=False), device=CPU, method=method)
 
 
 @needs_ffmpeg
@@ -211,6 +209,22 @@ def test_rank_clips_orders_by_probability_and_flags_above_threshold():
     assert table["Most suspicious part"].iloc[0] == "0:08–0:16"
     # A higher threshold flags fewer clips, without rescoring anything.
     assert pipeline.rank_clips(clips, threshold=0.9)["Review first"].tolist() == [pipeline.REVIEW_FLAG, "—", "—"]
+
+
+@pytest.mark.parametrize("score, shown", [(0.8449, "0.84"), (0.8451, "0.85")])
+def test_table_and_clip_header_show_the_same_probability(score, shown):
+    # Rounding twice (0.8451 -> 0.845 -> "0.84") made the table say 0.84 while the header said 0.85.
+    clip = make_result("a.mp4", [0.1, score])
+    in_table = pipeline.rank_clips([clip])["Crime probability"].iloc[0]
+    assert in_table == score                                   # stored at full precision
+    assert pipeline.PROB_FORMAT % in_table == shown            # what the table column shows
+    assert pipeline.clip_header(1, clip, threshold=0.5).endswith(f"crime probability {shown}")
+
+
+def test_clip_header_flags_only_at_or_above_the_threshold():
+    clip = make_result("a.mp4", [0.6])
+    assert pipeline.clip_header(2, clip, threshold=0.6) == f"2. a.mp4: {pipeline.REVIEW_FLAG} · crime probability 0.60"
+    assert pipeline.clip_header(2, clip, threshold=0.7) == "2. a.mp4: crime probability 0.60"
 
 
 def test_timeline_figure_has_threshold_and_highlight():
@@ -346,6 +360,7 @@ def test_streamlit_page_starts_with_the_frame_cnn_and_its_threshold(cnn_files, m
     sidebar_text = " ".join(" ".join(m.value for m in app.sidebar.markdown).lower().split())  # one line
     assert "human" in sidebar_text and "not proof" in sidebar_text
     assert "segment by segment on the timeline" in sidebar_text               # mean-over-clip caveat
+    assert DEMO_LABEL.lower() not in sidebar_text                             # no demo bullet for a real model
 
 
 def test_streamlit_page_explains_a_missing_checkpoint(cnn_files, monkeypatch):
@@ -361,4 +376,5 @@ def test_streamlit_demo_model_still_shows_the_demo_warning(cnn_files, monkeypatc
     app.sidebar.selectbox[0].select(pipeline.DEMO_MODEL).run()
     assert not app.exception
     assert any(DEMO_LABEL in e.value for e in app.error)                      # red DEMO banner
+    assert any(DEMO_LABEL in m.value for m in app.sidebar.markdown)           # and the demo bullet
     assert app.sidebar.slider[0].value == pytest.approx(0.5)
