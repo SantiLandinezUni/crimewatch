@@ -132,9 +132,7 @@ def test_scorer_needing_an_unknown_input_is_rejected_clearly(clip, backbone, mon
 
 def tiny_cnn(method="mean"):
     """An EfficientNet-B0 frame CNN with random weights (nothing downloaded), as the app uses it."""
-    scorer = CNNScorer(FrameCNN("efficientnet_b0", pretrained=False), device=CPU, method=method)
-    scorer.input_kind = "frames"
-    return scorer
+    return CNNScorer(FrameCNN("efficientnet_b0", pretrained=False), device=CPU, method=method)
 
 
 @needs_ffmpeg

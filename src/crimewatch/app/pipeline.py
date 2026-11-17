@@ -346,7 +346,6 @@ def load_frame_cnn(checkpoint: Path, results_folder: Path, device: torch.device 
     if scorer.method != settings["aggregation"]:  # load() takes the method stored in the checkpoint
         raise ValueError(f"{checkpoint.name} aggregates with {scorer.method!r} but config.json says "
                          f"{settings['aggregation']!r}: checkpoint and results come from different runs")
-    scorer.input_kind = "frames"  # CNNScorer has no input_kind; this tells score_video to pass frames
     return scorer
 
 
