@@ -380,30 +380,53 @@ network, so others on the same Wi-Fi could open it. A browser tab opens at `http
   segment highlighted, plus 3 frames from that segment. Every frame goes through
   `crimewatch.privacy.blur_faces` in strict mode first; UCF frames are small, so they are always
   fully pixelated.
-- **Sidebar**: model selector, threshold slider (later the threshold chosen on the validation set,
+- **Sidebar**: model selector, threshold slider (starts at the threshold chosen on the validation set,
   read from `results/<model>/metrics.json`) and a "How to read this / limitations" box.
 
-**DEMO - not a real model.** No model is trained yet, so the app runs on `DummyScorer`
-(`src/crimewatch/app/dummy.py`): random but smooth scores, seeded from the clip's features, so the same
-clip gets the same curve on the same device (MPS and CPU give slightly different features, so
-different curves). The red banner says so on every page.
+**The model: Frame CNN (EfficientNet-B0)**, the default in the selector. It is Massimo's ImageNet-pretrained
+EfficientNet-B0, fine-tuned on single frames (`crimewatch.models.cnn`, trained with `crimewatch.train_cnn`).
+We picked it over the ResNet-18 version on validation AUC (0.943 vs 0.929); on test it reaches ROC-AUC
+0.909 (95% CI 0.875–0.940) and frame-level AUC 0.781. The app uses it exactly as in training:
+
+- frames at 2 fps, 224x224, ImageNet normalisation (`crimewatch.datasets.build_frame_transform(train=False)`);
+- arch, dropout and aggregation read from `results/cnn_efficientnet_b0_binary/config.json` (the app checks
+  they match the checkpoint);
+- segment score = mean of its 16 frame probabilities; **clip score = mean over all frames** (the aggregation
+  chosen on validation: mean 0.943, top-3 mean 0.889, max 0.880). So a short incident in a long clip can
+  get a low clip score: the sidebar tells operators to check long clips on the timeline;
+- default threshold 0.516 (max F1 on validation, `metrics.json`).
+
+**Where the checkpoint comes from.** `results/checkpoints/cnn_efficientnet_b0_binary.pt` (16 MB) was trained
+on the IE cluster and is committed to the repo (an exception in `.gitignore`; every other checkpoint stays
+out of git), so the app runs from a fresh clone. The model's `config.json` and `metrics.json` come with the
+CNN results in `results/cnn_efficientnet_b0_binary/`. If a file is missing, the app says which one and how
+to get it (`git pull`; fallback: team Drive folder "CrimeWatch data" > `cnn_results/checkpoints/`)
+instead of crashing.
+
+**DEMO - not a real model.** The `DummyScorer` (`src/crimewatch/app/dummy.py`) is still in the selector, for
+showing the dashboard without a model: random but smooth scores, seeded from the clip's features. The red
+banner says so whenever it is selected.
 
 **Privacy.** Each clip is processed in a temporary folder that is deleted right after scoring; only the
 scores and the blurred frames stay in memory for the browser session. Clips longer than 10 minutes are
 refused before any processing. Streamlit's usage statistics and developer toolbar are turned off in
 `.streamlit/config.toml`. No face recognition, no identification of people.
 
-**Speed.** Measured on Santi's MacBook with the pretrained ResNet-18, model already loaded: 2.9 s on MPS
-and 6.2 s on CPU for a 2-minute UCF clip (frame extraction + features + scoring + blurring).
+**Speed.** Frame CNN on Santi's MacBook (Apple M1), model already loaded, median of 3 runs on a 2-minute
+clip (frame extraction + CNN on every frame + blurring): **3.1 s on MPS, 23.8 s on CPU**. On CPU, upload
+short clips during a live demo.
 
 **How it works.** `streamlit_app.py` only lays out the page; the logic is in
-`crimewatch.app.pipeline` (tested in `tests/test_app.py`): clip → 2 fps frames (`crimewatch.frames`) →
-ResNet-18 features (`crimewatch.features`) → segments of 16 frames → `scorer.predict_segments` → video
-score = max over segments → ranking.
+`crimewatch.app.pipeline` (tested in `tests/test_app.py`): clip → 2 fps 224x224 frames (`crimewatch.frames`)
+→ the model's input (`input_kind`: normalised frames for the frame CNN, ResNet-18 features from
+`crimewatch.features` for feature models) → segments of 16 frames (8 s; the last one padded with its last
+frame) → `scorer.predict_segments` → clip score (max over segments, unless the model defines its own,
+e.g. the frame CNN's mean) → ranking.
 
-**Plugging in a trained model.** Subclass `crimewatch.models.base.VideoScorer` (input: features of shape
-`(n_segments, 16, 512)`), save its outputs to `results/<model_name>/` (with a `threshold` key in
-`metrics.json`) and its checkpoint as `results/checkpoints/<model_name>.<ext>`, then add one line to
+**Plugging in another trained model.** Subclass `crimewatch.models.base.VideoScorer` with
+`input_kind = "features"` (shape `(n_segments, 16, 512)`) or `"frames"` (shape `(n_segments, 16, 3, 224, 224)`),
+save its outputs to `results/<model_name>/` (with a `threshold` key in `metrics.json`) and its checkpoint as
+`results/checkpoints/<model_name>.<ext>`, then add a loader `(checkpoint, results folder) -> VideoScorer` to
 `MODEL_LOADERS` in `crimewatch/app/pipeline.py`. The model then appears in the selector.
 
 ## Results
@@ -423,6 +446,10 @@ TODO.
   *CVPR*. ImageNet weights: torchvision `ResNet18_Weights.IMAGENET1K_V1`
   (<https://pytorch.org/vision/stable/models/generated/torchvision.models.resnet18.html>), used in
   `crimewatch.features`.
+- Tan, M., & Le, Q. V. (2019). EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks.
+  *ICML*. ImageNet weights: torchvision `EfficientNet_B0_Weights.IMAGENET1K_V1`
+  (<https://pytorch.org/vision/stable/models/generated/torchvision.models.efficientnet_b0.html>), the
+  starting point of the frame CNN in `crimewatch.models.cnn`, whose fine-tuned checkpoint the app runs.
 - FFmpeg (<https://ffmpeg.org>), used in `crimewatch.frames` for frame extraction.
 - Tian, Y., Pang, G., Chen, Y., Singh, R., Verjans, J. W., & Carneiro, G. (2021). Weakly-supervised Video
   Anomaly Detection with Robust Temporal Feature Magnitude Learning. *ICCV*. Their 10-crop I3D features
