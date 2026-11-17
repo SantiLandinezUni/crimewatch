@@ -139,3 +139,7 @@ def test_head_training_reduces_loss_on_a_tiny_batch():
         optimiser.step()
         losses.append(loss.item())
     assert losses[-1] < losses[0]
+
+def test_scorer_declares_frames_input_for_the_app():
+    assert CNNScorer.input_kind == "frames"
+    assert CNNScorer(make_model(), CPU).input_kind == "frames"
