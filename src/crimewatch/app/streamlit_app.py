@@ -104,15 +104,14 @@ def show_ranking(clips: list[pipeline.ClipResult], threshold: float) -> None:
     n_flagged = int((table["Review first"] == pipeline.REVIEW_FLAG).sum())
     st.subheader(f"Ranking: {n_flagged} of {len(table)} clips to review first")
     st.dataframe(table, hide_index=True, width="stretch", column_config={
-        "Crime probability": st.column_config.ProgressColumn(format="%.2f", min_value=0.0, max_value=1.0)})
+        "Crime probability": st.column_config.ProgressColumn(format=pipeline.PROB_FORMAT, min_value=0.0, max_value=1.0)})
 
 
 def show_details(clips: list[pipeline.ClipResult], threshold: float) -> None:
     """One expander per clip, in ranked order: timeline of segment scores and 3 blurred keyframes."""
     st.subheader("Clip details")
     for rank, clip in enumerate(pipeline.sort_clips(clips), start=1):
-        flag = f"{pipeline.REVIEW_FLAG} · " if clip.video_score >= threshold else ""
-        with st.expander(f"{rank}. {clip.name}: {flag}crime probability {clip.video_score:.2f}", expanded=rank == 1):
+        with st.expander(pipeline.clip_header(rank, clip, threshold), expanded=rank == 1):
             fig = pipeline.timeline_figure(clip, threshold)
             st.pyplot(fig, clear_figure=True, alt=f"Crime probability of each 8-second segment of {clip.name}")
             pipeline.plt.close(fig)

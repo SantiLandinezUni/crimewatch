@@ -211,6 +211,22 @@ def test_rank_clips_orders_by_probability_and_flags_above_threshold():
     assert pipeline.rank_clips(clips, threshold=0.9)["Review first"].tolist() == [pipeline.REVIEW_FLAG, "—", "—"]
 
 
+@pytest.mark.parametrize("score, shown", [(0.8449, "0.84"), (0.8451, "0.85")])
+def test_table_and_clip_header_show_the_same_probability(score, shown):
+    # Rounding twice (0.8451 -> 0.845 -> "0.84") made the table say 0.84 while the header said 0.85.
+    clip = make_result("a.mp4", [0.1, score])
+    in_table = pipeline.rank_clips([clip])["Crime probability"].iloc[0]
+    assert in_table == score                                   # stored at full precision
+    assert pipeline.PROB_FORMAT % in_table == shown            # what the table column shows
+    assert pipeline.clip_header(1, clip, threshold=0.5).endswith(f"crime probability {shown}")
+
+
+def test_clip_header_flags_only_at_or_above_the_threshold():
+    clip = make_result("a.mp4", [0.6])
+    assert pipeline.clip_header(2, clip, threshold=0.6) == f"2. a.mp4: {pipeline.REVIEW_FLAG} · crime probability 0.60"
+    assert pipeline.clip_header(2, clip, threshold=0.7) == "2. a.mp4: crime probability 0.60"
+
+
 def test_timeline_figure_has_threshold_and_highlight():
     fig = pipeline.timeline_figure(make_result("a.mp4", [0.2, 0.8, 0.3]), threshold=0.6)
     ax = fig.axes[0]

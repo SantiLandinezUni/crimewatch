@@ -49,6 +49,7 @@ N_KEYFRAMES: int = 3
 DEMO_MODEL: str = DummyScorer.name
 DEFAULT_THRESHOLD: float = 0.5
 REVIEW_FLAG: str = "⚠ Review first"
+PROB_FORMAT: str = "%.2f"  # how a crime probability is shown, in the table and in the clip headers
 INPUT_KINDS: tuple[str, str] = ("features", "frames")
 CNN_MODEL: str = "cnn_efficientnet_b0_binary"  # the app's default model (MODEL_LOADERS, at the bottom)
 
@@ -278,13 +279,23 @@ def rank_clips(clips: list[ClipResult], threshold: float = DEFAULT_THRESHOLD) ->
         rows.append({
             "Rank": rank,
             "Clip": clip.name,
-            "Crime probability": round(clip.video_score, 3),
+            "Crime probability": clip.video_score,  # full precision: rounded only when shown (PROB_FORMAT)
             "Review first": REVIEW_FLAG if clip.video_score >= threshold else "—",
             "Most suspicious part": f"{format_time(top.start_sec)}–{format_time(top.end_sec)}",
             "Length": format_time(clip.duration_s),
         })
     return pd.DataFrame(rows, columns=["Rank", "Clip", "Crime probability", "Review first",
                                        "Most suspicious part", "Length"])
+
+
+def clip_header(rank: int, clip: ClipResult, threshold: float = DEFAULT_THRESHOLD) -> str:
+    """Title of a clip's detail box, e.g. '1. camera_C.mp4: ⚠ Review first · crime probability 0.87'.
+
+    The probability is formatted with PROB_FORMAT, the same format as the ranking table, so both always
+    show the same number (rounding twice, e.g. 0.8451 -> 0.845 -> 0.84, could make them disagree).
+    """
+    flag = f"{REVIEW_FLAG} · " if clip.video_score >= threshold else ""
+    return f"{rank}. {clip.name}: {flag}crime probability {PROB_FORMAT % clip.video_score}"
 
 
 def timeline_figure(clip: ClipResult, threshold: float = DEFAULT_THRESHOLD) -> plt.Figure:
