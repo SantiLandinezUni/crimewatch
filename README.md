@@ -451,6 +451,10 @@ TODO.
   (<https://pytorch.org/vision/stable/models/generated/torchvision.models.efficientnet_b0.html>), the
   starting point of the frame CNN in `crimewatch.models.cnn`, whose fine-tuned checkpoint the app runs.
 - FFmpeg (<https://ffmpeg.org>), used in `crimewatch.frames` for frame extraction.
+- Streamlit (<https://streamlit.io>), used in `crimewatch.app` for the operator dashboard.
+- Viola, P., & Jones, M. (2001). Rapid Object Detection using a Boosted Cascade of Simple Features.
+  *CVPR*. OpenCV's bundled Haar cascade (`haarcascade_frontalface_default.xml`), the fallback face
+  detector in `crimewatch.privacy` when the YuNet model cannot be loaded.
 - Tian, Y., Pang, G., Chen, Y., Singh, R., Verjans, J. W., & Carneiro, G. (2021). Weakly-supervised Video
   Anomaly Detection with Robust Temporal Feature Magnitude Learning. *ICCV*. Their 10-crop I3D features
   of UCF-Crime, downloaded from a third-party copy
