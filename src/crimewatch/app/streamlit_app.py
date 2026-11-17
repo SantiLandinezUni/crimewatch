@@ -25,6 +25,10 @@ LIMITATIONS = f"""
 - **No identification of people.** There is no face recognition, and every frame shown is pixelated.
 - **Threshold.** Clips at or above it are flagged "Review first". With a trained model it starts at
   the threshold chosen on the validation set.
+- **Clip score.** With the Frame CNN, a clip's crime probability is the average over all its frames
+  (the aggregation that worked best on the validation set). This model averages over the whole
+  clip, so a short incident inside a long clip can get a low score; review long clips segment by
+  segment on the timeline.
 - **Training data.** UCF-Crime is mostly US CCTV and YouTube footage, which may not look like a
   Spanish shopping centre.
 - **Clips up to {pipeline.format_time(pipeline.MAX_CLIP_SECONDS)}** each.
@@ -52,7 +56,7 @@ def sidebar() -> tuple[str, float]:
     """Model selector, threshold slider and the limitations box. Returns (model name, threshold)."""
     with st.sidebar:
         st.header("Settings")
-        model = st.selectbox("Model", pipeline.available_models())
+        model = st.selectbox("Model", pipeline.available_models(), format_func=pipeline.model_label)
         threshold = st.slider("Review threshold", 0.0, 1.0, pipeline.default_threshold(model), 0.01,
                               key=f"threshold_{model}",
                               help="Clips with a crime probability at or above this value are flagged 'Review first'.")
@@ -68,8 +72,10 @@ def analyse(files, model: str) -> None:
     todo = [f for f in files if (f.name, f.size, model) not in results | errors]
     if not todo:
         return
-    backbone, device = load_backbone()
     scorer = load_scorer(model)
+    # Only feature models need the ResNet-18 backbone; the frame CNN reads the frames itself.
+    needs_features = getattr(scorer, "input_kind", "features") == "features"
+    backbone, device = load_backbone() if needs_features else (None, None)
     with st.status(f"Analysing {len(todo)} clip(s)...", expanded=True) as status:
         for f in todo:
             key = (f.name, f.size, model)
@@ -125,8 +131,13 @@ def main() -> None:
     st.title("CrimeWatch: which clips to review first")
     st.caption("Decision support for shopping-centre security operators. A person always reviews the clip.")
     if model == pipeline.DEMO_MODEL:
-        st.error(f"**{DEMO_LABEL}.** No trained model is plugged in yet: the scores below are random (but smooth) "
-                 "and mean nothing. They only show how the dashboard works.", icon="⚠️")
+        st.error(f"**{DEMO_LABEL}.** This is the stand-in model, not the trained one: the scores below are random "
+                 "(but smooth) and mean nothing. They only show how the dashboard works. Pick "
+                 f"\"{pipeline.model_label(pipeline.CNN_MODEL)}\" in the sidebar for real scores.", icon="⚠️")
+    elif problem := pipeline.model_problem(model):
+        st.error(f"**{pipeline.model_label(model)} cannot run on this computer yet.** {problem} Meanwhile, "
+                 f"pick \"{pipeline.DEMO_MODEL}\" in the sidebar to see how the dashboard works.")
+        return
 
     if missing := pipeline.missing_tools():
         st.error(f"{' and '.join(missing)} not found. Start the app from the activated env: "
@@ -144,7 +155,7 @@ def main() -> None:
     forget_removed(keys)
     try:
         analyse(files, model)
-    except KeyError as err:  # a model with results but no loader yet
+    except (KeyError, pipeline.ModelNotReadyError) as err:  # no loader yet, or files missing
         st.error(str(err))
         return
     for key in keys:

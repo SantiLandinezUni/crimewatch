@@ -21,6 +21,7 @@ from crimewatch.app import pipeline
 from crimewatch.app.dummy import DEMO_LABEL, DummyScorer
 from crimewatch.datasets import build_frame_transform
 from crimewatch.features import load_resnet18
+from crimewatch.models import cnn as cnn_module
 from crimewatch.models.cnn import CNNScorer, FrameCNN
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
@@ -248,23 +249,116 @@ def test_available_models_threshold_and_loader(tmp_path):
     (results / "baseline" / "metrics.json").write_text("{}")  # no checkpoint -> not offered
     (results / "figures").mkdir()                               # not a model folder
 
-    assert pipeline.available_models(results, ckpts) == [pipeline.DEMO_MODEL, "mil"]
+    # The frame CNN is always first (the default), even though its files are not in this folder.
+    assert pipeline.available_models(results, ckpts) == [pipeline.CNN_MODEL, pipeline.DEMO_MODEL, "mil"]
     assert pipeline.default_threshold("mil", results) == pytest.approx(0.42)
     assert pipeline.default_threshold(pipeline.DEMO_MODEL, results) == 0.5
     assert isinstance(pipeline.load_scorer(pipeline.DEMO_MODEL), DummyScorer)
     with pytest.raises(KeyError, match="MODEL_LOADERS"):
-        pipeline.load_scorer("mil", ckpts)
+        pipeline.load_scorer("mil", ckpts, results)
+    assert pipeline.model_label(pipeline.CNN_MODEL) == "Frame CNN (EfficientNet-B0)"
+    assert "DEMO" in pipeline.model_label(pipeline.DEMO_MODEL)
+
+
+# ---------------------------------------------------------------- the frame CNN's files
+
+@pytest.fixture
+def cnn_files(tmp_path, monkeypatch):
+    """A fake results/cnn_efficientnet_b0_binary/ (config.json, metrics.json) and a tiny random checkpoint."""
+    monkeypatch.setattr(cnn_module, "get_device", lambda: CPU)  # tests run on the CPU
+    results, ckpts = tmp_path / "results", tmp_path / "results" / "checkpoints"
+    folder = results / pipeline.CNN_MODEL
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text(json.dumps(
+        {"task": "binary", "arch": "efficientnet_b0", "dropout": 0.3, "aggregation": "mean"}))
+    (folder / "metrics.json").write_text(json.dumps({"threshold": 0.5158, "roc_auc": 0.9}))
+    torch.manual_seed(0)
+    tiny_cnn().save(ckpts / f"{pipeline.CNN_MODEL}.pt")
+    return results, ckpts
+
+
+def test_cnn_loads_with_the_settings_of_config_json(cnn_files):
+    results, ckpts = cnn_files
+    scorer = pipeline.load_scorer(pipeline.CNN_MODEL, ckpts, results)
+    assert isinstance(scorer, CNNScorer)
+    assert scorer.input_kind == "frames" and scorer.method == "mean" and scorer.model.arch == "efficientnet_b0"
+    saved = torch.load(ckpts / f"{pipeline.CNN_MODEL}.pt", weights_only=True)["state_dict"]
+    assert all(torch.equal(v, saved[k]) for k, v in scorer.model.state_dict().items())  # the trained weights
+    assert pipeline.model_problem(pipeline.CNN_MODEL, results, ckpts) is None
+
+
+def test_cnn_threshold_is_read_from_metrics_json(cnn_files):
+    results, _ = cnn_files
+    assert pipeline.default_threshold(pipeline.CNN_MODEL, results) == pytest.approx(0.5158)
+
+
+@needs_ffmpeg
+def test_cnn_from_checkpoint_scores_a_clip_end_to_end(cnn_files, clip):
+    results, ckpts = cnn_files
+    result = pipeline.score_video(clip, pipeline.load_scorer(pipeline.CNN_MODEL, ckpts, results))
+    assert len(result.segments) == 3
+    assert result.segments["score"].between(0, 1).all()
+    assert result.video_score == pytest.approx(result.segments["score"].mean())
+
+
+def test_missing_checkpoint_gives_a_clear_message(cnn_files):
+    results, ckpts = cnn_files
+    (ckpts / f"{pipeline.CNN_MODEL}.pt").unlink()
+    assert pipeline.available_models(results, ckpts)[0] == pipeline.CNN_MODEL  # still offered, not hidden
+    with pytest.raises(pipeline.ModelNotReadyError, match=r"git pull.*CrimeWatch data"):
+        pipeline.load_scorer(pipeline.CNN_MODEL, ckpts, results)
+
+
+def test_missing_results_files_give_a_clear_message(cnn_files):
+    results, ckpts = cnn_files
+    (results / pipeline.CNN_MODEL / "metrics.json").unlink()
+    with pytest.raises(pipeline.ModelNotReadyError, match="metrics.json"):
+        pipeline.load_scorer(pipeline.CNN_MODEL, ckpts, results)
+
+
+@pytest.mark.parametrize("change", [{"aggregation": "max"}, {"arch": "resnet18"}, {"task": "multiclass"}])
+def test_config_json_and_checkpoint_must_agree(cnn_files, change):
+    results, ckpts = cnn_files
+    path = results / pipeline.CNN_MODEL / "config.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
+    with pytest.raises(ValueError):
+        pipeline.load_scorer(pipeline.CNN_MODEL, ckpts, results)
 
 
 # ---------------------------------------------------------------- Streamlit page
 
-def test_streamlit_page_starts_with_demo_warning_and_limitations():
+def start_page(results, ckpts, monkeypatch):
+    """Run the Streamlit page with results/ and results/checkpoints/ pointed at test folders."""
     from streamlit.testing.v1 import AppTest
 
-    app = AppTest.from_file(str(config.PROJECT_ROOT / "src" / "crimewatch" / "app" / "streamlit_app.py"),
-                            default_timeout=60).run()
+    monkeypatch.setattr(config, "RESULTS_DIR", results)  # pipeline reads these at call time
+    monkeypatch.setattr(config, "CHECKPOINTS_DIR", ckpts)
+    return AppTest.from_file(str(config.PROJECT_ROOT / "src" / "crimewatch" / "app" / "streamlit_app.py"),
+                             default_timeout=60).run()
+
+
+def test_streamlit_page_starts_with_the_frame_cnn_and_its_threshold(cnn_files, monkeypatch):
+    app = start_page(*cnn_files, monkeypatch)
     assert not app.exception
-    assert any(DEMO_LABEL in e.value for e in app.error)          # red DEMO banner
-    sidebar_text = " ".join(m.value for m in app.sidebar.markdown)
-    assert "human" in sidebar_text.lower() and "not proof" in sidebar_text.lower()
+    assert app.sidebar.selectbox[0].value == pipeline.CNN_MODEL               # the default model
+    assert app.sidebar.slider[0].value == pytest.approx(0.5158)               # threshold from metrics.json
+    assert not any(DEMO_LABEL in e.value for e in app.error)                  # no DEMO banner
+    sidebar_text = " ".join(" ".join(m.value for m in app.sidebar.markdown).lower().split())  # one line
+    assert "human" in sidebar_text and "not proof" in sidebar_text
+    assert "segment by segment on the timeline" in sidebar_text               # mean-over-clip caveat
+
+
+def test_streamlit_page_explains_a_missing_checkpoint(cnn_files, monkeypatch):
+    results, ckpts = cnn_files
+    (ckpts / f"{pipeline.CNN_MODEL}.pt").unlink()
+    app = start_page(results, ckpts, monkeypatch)
+    assert not app.exception                                                  # a message, not a crash
+    assert any("git pull" in e.value for e in app.error)
+
+
+def test_streamlit_demo_model_still_shows_the_demo_warning(cnn_files, monkeypatch):
+    app = start_page(*cnn_files, monkeypatch)
+    app.sidebar.selectbox[0].select(pipeline.DEMO_MODEL).run()
+    assert not app.exception
+    assert any(DEMO_LABEL in e.value for e in app.error)                      # red DEMO banner
     assert app.sidebar.slider[0].value == pytest.approx(0.5)

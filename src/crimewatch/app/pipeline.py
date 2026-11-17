@@ -37,7 +37,7 @@ from crimewatch.app.dummy import DummyScorer
 from crimewatch.datasets import build_frame_transform
 from crimewatch.features import extract_video_features, load_resnet18
 from crimewatch.models.base import VideoScorer
-from crimewatch.models.cnn import CNNScorer
+from crimewatch.models.cnn import CNNScorer, FrameCNN
 from crimewatch.share import evenly_spaced_indices
 from crimewatch.utils import get_device
 
@@ -50,10 +50,7 @@ DEMO_MODEL: str = DummyScorer.name
 DEFAULT_THRESHOLD: float = 0.5
 REVIEW_FLAG: str = "⚠ Review first"
 INPUT_KINDS: tuple[str, str] = ("features", "frames")
-
-# How to load each trained model from its checkpoint. Empty until the models exist; then one line per
-# model, e.g.  "mil": lambda checkpoint: load_into(MILScorer(), checkpoint)
-MODEL_LOADERS: dict[str, Callable[[Path], VideoScorer]] = {}
+CNN_MODEL: str = "cnn_efficientnet_b0_binary"  # the app's default model (MODEL_LOADERS, at the bottom)
 
 
 class ClipTooLongError(ValueError):
@@ -318,26 +315,101 @@ def timeline_figure(clip: ClipResult, threshold: float = DEFAULT_THRESHOLD) -> p
 
 # ---------------------------------------------------------------- models
 
-def find_checkpoint(name: str, checkpoints_dir: str | Path = config.CHECKPOINTS_DIR) -> Path | None:
+class ModelNotReadyError(FileNotFoundError):
+    """A model the app knows, but whose checkpoint or results files are not on this computer.
+
+    The message tells the operator how to get them, so the app can show it instead of crashing.
+    """
+
+
+def load_frame_cnn(checkpoint: Path, results_folder: Path, device: torch.device | None = None) -> CNNScorer:
+    """Load the fine-tuned frame CNN (crimewatch.models.cnn, trained by train_cnn.py) for the app.
+
+    The settings come from the training run's results/<model>/config.json, not from guesses:
+    arch, dropout and the aggregation (how frame probabilities become the clip score) chosen on
+    validation. The weights come from the checkpoint, so nothing is downloaded (pretrained=False).
+
+    Args:
+        checkpoint: results/checkpoints/<model>.pt, saved by CNNScorer.save.
+        results_folder: results/<model>/ with config.json.
+        device: where to run it; default crimewatch.utils.get_device() (cuda -> mps -> cpu).
+
+    Raises:
+        ValueError: if the run was not binary, or config.json and the checkpoint disagree.
+    """
+    settings = json.loads((results_folder / "config.json").read_text())
+    if settings.get("task") != "binary":
+        raise ValueError(f"the app needs a binary model, {results_folder.name} is {settings.get('task')!r}")
+    model = FrameCNN(settings["arch"], n_outputs=1, dropout=settings["dropout"], pretrained=False)
+    scorer = CNNScorer(model, device=device, method=settings["aggregation"])
+    scorer.load(checkpoint)  # raises ValueError if the checkpoint is another architecture
+    if scorer.method != settings["aggregation"]:  # load() takes the method stored in the checkpoint
+        raise ValueError(f"{checkpoint.name} aggregates with {scorer.method!r} but config.json says "
+                         f"{settings['aggregation']!r}: checkpoint and results come from different runs")
+    scorer.input_kind = "frames"  # CNNScorer has no input_kind; this tells score_video to pass frames
+    return scorer
+
+
+# How to load each trained model: loader(checkpoint path, results/<name>/ folder) -> VideoScorer.
+# Every model here is always listed in the selector (first = the default), even when its files are
+# missing, so the operator gets a message instead of a model that silently disappears.
+MODEL_LOADERS: dict[str, Callable[[Path, Path], VideoScorer]] = {
+    CNN_MODEL: load_frame_cnn,
+}
+# Names shown in the selector. Results folders without an entry show their folder name.
+MODEL_LABELS: dict[str, str] = {
+    CNN_MODEL: "Frame CNN (EfficientNet-B0)",
+    DEMO_MODEL: DEMO_MODEL,
+}
+
+
+def model_label(name: str) -> str:
+    """The name shown in the selector, e.g. 'Frame CNN (EfficientNet-B0)'."""
+    return MODEL_LABELS.get(name, name)
+
+
+def find_checkpoint(name: str, checkpoints_dir: str | Path | None = None) -> Path | None:
     """Return results/checkpoints/<name>.<anything> (e.g. .pt or .joblib), or None if there is none."""
-    matches = sorted(Path(checkpoints_dir).glob(f"{name}.*"))
+    matches = sorted(Path(checkpoints_dir or config.CHECKPOINTS_DIR).glob(f"{name}.*"))
     return matches[0] if matches else None
 
 
-def available_models(results_dir: str | Path = config.RESULTS_DIR,
-                     checkpoints_dir: str | Path = config.CHECKPOINTS_DIR) -> list[str]:
-    """Models the app can offer: the DummyScorer, then every results/<name>/ with a metrics.json and a checkpoint."""
-    names = [DEMO_MODEL]
-    if Path(results_dir).is_dir():
-        for folder in sorted(Path(results_dir).iterdir()):
-            if folder.is_dir() and (folder / "metrics.json").exists() and find_checkpoint(folder.name, checkpoints_dir):
+def available_models(results_dir: str | Path | None = None, checkpoints_dir: str | Path | None = None) -> list[str]:
+    """Models the app can offer, the default first.
+
+    Order: the models in MODEL_LOADERS (always, even with files missing), the DummyScorer, then any
+    other results/<name>/ with a metrics.json and a checkpoint.
+    """
+    results_dir = Path(results_dir or config.RESULTS_DIR)
+    names = [*MODEL_LOADERS, DEMO_MODEL]
+    if results_dir.is_dir():
+        for folder in sorted(results_dir.iterdir()):
+            if (folder.is_dir() and folder.name not in names and (folder / "metrics.json").exists()
+                    and find_checkpoint(folder.name, checkpoints_dir)):
                 names.append(folder.name)
     return names
 
 
-def default_threshold(name: str, results_dir: str | Path = config.RESULTS_DIR) -> float:
+def model_problem(name: str, results_dir: str | Path | None = None,
+                  checkpoints_dir: str | Path | None = None) -> str | None:
+    """Say what is missing to run a model, and how to get it; None if it is ready (or is the DummyScorer)."""
+    if name == DEMO_MODEL:
+        return None
+    if find_checkpoint(name, checkpoints_dir) is None:
+        return (f"The checkpoint results/checkpoints/{name}.pt is missing. It is in the repo: run `git pull`. "
+                "Fallback: download it from the team Drive folder \"CrimeWatch data\" > cnn_results/checkpoints/ "
+                "and put it in results/checkpoints/.")
+    folder = Path(results_dir or config.RESULTS_DIR) / name
+    missing = [f for f in ("config.json", "metrics.json") if not (folder / f).exists()]
+    if missing:
+        return (f"results/{name}/{' and '.join(missing)} missing: the model's settings and validation threshold "
+                "come from the training run's results folder. Run `git pull` once Massimo's CNN results PR is merged.")
+    return None
+
+
+def default_threshold(name: str, results_dir: str | Path | None = None) -> float:
     """The threshold chosen on validation (key "threshold" in results/<name>/metrics.json), else 0.5."""
-    path = Path(results_dir) / name / "metrics.json"
+    path = Path(results_dir or config.RESULTS_DIR) / name / "metrics.json"
     if name == DEMO_MODEL or not path.exists():
         return DEFAULT_THRESHOLD
     try:
@@ -347,14 +419,18 @@ def default_threshold(name: str, results_dir: str | Path = config.RESULTS_DIR) -
     return float(value) if value is not None else DEFAULT_THRESHOLD
 
 
-def load_scorer(name: str, checkpoints_dir: str | Path = config.CHECKPOINTS_DIR) -> VideoScorer:
+def load_scorer(name: str, checkpoints_dir: str | Path | None = None,
+                results_dir: str | Path | None = None) -> VideoScorer:
     """Return the model to use: the DummyScorer, or a trained model loaded through MODEL_LOADERS.
 
     Raises:
         KeyError: if the model has results but no loader has been added to MODEL_LOADERS yet.
+        ModelNotReadyError: if its checkpoint or results files are missing (the message says how to get them).
     """
     if name == DEMO_MODEL:
         return DummyScorer()
     if name not in MODEL_LOADERS:
         raise KeyError(f"'{name}' has results but no loader yet: add it to MODEL_LOADERS in crimewatch/app/pipeline.py")
-    return MODEL_LOADERS[name](find_checkpoint(name, checkpoints_dir))
+    if problem := model_problem(name, results_dir, checkpoints_dir):
+        raise ModelNotReadyError(problem)
+    return MODEL_LOADERS[name](find_checkpoint(name, checkpoints_dir), Path(results_dir or config.RESULTS_DIR) / name)
