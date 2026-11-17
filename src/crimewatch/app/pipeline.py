@@ -6,9 +6,12 @@ lays out the page.
 For one clip, score_video:
     1. reads the clip's length with ffprobe and refuses clips longer than MAX_CLIP_SECONDS, before
        doing any work (some UCF videos are hours long);
-    2. in a temporary folder: extracts 2 fps 224x224 frames (crimewatch.frames), computes ResNet-18
-       features (crimewatch.features), cuts them into segments of 16 frames (8 s) and asks the model
-       for one crime probability per segment;
+    2. in a temporary folder: extracts 2 fps 224x224 frames (crimewatch.frames), builds the input the
+       model expects (its attribute input_kind), cuts it into segments of 16 frames (8 s) and asks the
+       model for one crime probability per segment. Two inputs exist:
+         "features": ResNet-18 features of each frame (crimewatch.features), e.g. the DummyScorer;
+         "frames":   the frames themselves, normalised exactly as in training
+                     (crimewatch.datasets.build_frame_transform(train=False)), for the frame CNN;
     3. takes 3 frames of the most suspicious segment and blurs them with crimewatch.privacy.blur_faces
        in strict mode (UCF frames are below 480 px, so they are always fully pixelated);
     4. deletes the temporary folder. Only the scores and the blurred frames leave the function.
@@ -31,8 +34,10 @@ from PIL import Image
 
 from crimewatch import config, frames, privacy, viz
 from crimewatch.app.dummy import DummyScorer
+from crimewatch.datasets import build_frame_transform
 from crimewatch.features import extract_video_features, load_resnet18
 from crimewatch.models.base import VideoScorer
+from crimewatch.models.cnn import CNNScorer
 from crimewatch.share import evenly_spaced_indices
 from crimewatch.utils import get_device
 
@@ -44,6 +49,7 @@ N_KEYFRAMES: int = 3
 DEMO_MODEL: str = DummyScorer.name
 DEFAULT_THRESHOLD: float = 0.5
 REVIEW_FLAG: str = "⚠ Review first"
+INPUT_KINDS: tuple[str, str] = ("features", "frames")
 
 # How to load each trained model from its checkpoint. Empty until the models exist; then one line per
 # model, e.g.  "mil": lambda checkpoint: load_into(MILScorer(), checkpoint)
@@ -140,10 +146,40 @@ def segment_table(scores: np.ndarray, duration_s: float) -> pd.DataFrame:
                          "score": np.asarray(scores, dtype=float)})
 
 
+def load_frames(frame_dir: str | Path) -> np.ndarray:
+    """Read a clip's JPEG frames as the frame CNN saw them in training, shape (n_frames, 3, 224, 224).
+
+    Each frame goes through build_frame_transform(train=False) from crimewatch.datasets, the same eval
+    transform train_cnn.py used to score the val and test videos: resize to 224 x 224 (already the
+    size of the extracted frames), then ImageNet normalisation.
+
+    Raises:
+        ValueError: if the folder has no frames.
+    """
+    paths = sorted(Path(frame_dir).glob("*.jpg"))
+    if not paths:
+        raise ValueError("the clip has no frames")
+    transform = build_frame_transform(train=False)
+    out = []
+    for path in paths:
+        with Image.open(path) as img:
+            out.append(transform(img.convert("RGB")).numpy())
+    return np.stack(out)
+
+
 def video_score_of(scorer: VideoScorer, x: np.ndarray, scores: np.ndarray) -> float:
-    """Max of the segment scores, unless the model defines its own video score (overrides predict_video)."""
+    """The clip's crime probability: max of the segment scores, unless the model defines its own.
+
+    Both shortcuts give the same number as scorer.predict_video(x) without running the network a second time:
+      - the default predict_video is the max over segments;
+      - a CNNScorer with method "mean" averages all frame probabilities. Every segment holds exactly 16
+        frames (the last one is padded), so the mean of the segment means IS the mean over all frames.
+    Any other model that overrides predict_video is asked directly.
+    """
     if type(scorer).predict_video is VideoScorer.predict_video:
-        return float(np.max(scores))  # same as predict_video, without running the model a second time
+        return float(np.max(scores))
+    if isinstance(scorer, CNNScorer) and scorer.method == "mean":
+        return float(np.mean(scores))
     return float(scorer.predict_video(x))
 
 
@@ -179,11 +215,13 @@ def score_video(video_path: str | Path, scorer: VideoScorer, *, backbone: torch.
 
     Args:
         video_path: the clip (mp4 or avi, anything ffmpeg reads).
-        scorer: any VideoScorer. Its attribute input_kind says what predict_segments expects;
-            only "features" (ResNet-18 features, shape (n_segments, 16, 512)) exists so far.
-        backbone: ResNet-18 from crimewatch.features.load_resnet18, already on `device`. The app
-            passes a cached one; if None, the pretrained network is loaded here.
-        device: where to run the backbone (default: crimewatch.utils.get_device()).
+        scorer: any VideoScorer. Its attribute input_kind says what predict_segments expects:
+            "features" (ResNet-18 features, shape (n_segments, 16, 512); the default) or
+            "frames" (normalised frames, shape (n_segments, 16, 3, 224, 224)).
+        backbone: ResNet-18 from crimewatch.features.load_resnet18, already on `device`, used only for
+            "features". The app passes a cached one; if None, the pretrained network is loaded here.
+        device: where to run the backbone (default: crimewatch.utils.get_device()). A frames model
+            runs on its own device.
         max_seconds: longest clip accepted.
 
     Returns:
@@ -196,16 +234,20 @@ def score_video(video_path: str | Path, scorer: VideoScorer, *, backbone: torch.
     video_path = Path(video_path)
     duration = check_length(video_path, max_seconds)
     kind = getattr(scorer, "input_kind", "features")
-    if kind != "features":
-        raise NotImplementedError(f"The app can only build 'features' inputs for now, not {kind!r}")
-    device = device or get_device()
-    if backbone is None:
-        backbone = load_resnet18().to(device)
+    if kind not in INPUT_KINDS:
+        raise NotImplementedError(f"The app can build {INPUT_KINDS} inputs, not {kind!r}")
+    if kind == "features":
+        device = device or get_device()
+        if backbone is None:
+            backbone = load_resnet18().to(device)
 
     with tempfile.TemporaryDirectory(prefix="crimewatch_") as tmp:  # deleted at the end of the block
         frames.extract_frames(video_path, tmp)
         frame_dir = Path(tmp) / video_path.stem
-        x = make_segments(extract_video_features(backbone, frame_dir, device))
+        if kind == "features":
+            x = make_segments(extract_video_features(backbone, frame_dir, device))
+        else:
+            x = make_segments(load_frames(frame_dir))
         scores = np.asarray(scorer.predict_segments(x), dtype=float).reshape(-1)
         top = int(np.argmax(scores))
         keyframes = blurred_keyframes(frame_dir, top)

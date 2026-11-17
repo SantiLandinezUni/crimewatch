@@ -13,12 +13,15 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
+from PIL import Image
 
 from conftest import write_video
 from crimewatch import config, privacy
 from crimewatch.app import pipeline
 from crimewatch.app.dummy import DEMO_LABEL, DummyScorer
+from crimewatch.datasets import build_frame_transform
 from crimewatch.features import load_resnet18
+from crimewatch.models.cnn import CNNScorer, FrameCNN
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
                                   reason="ffmpeg/ffprobe not installed")
@@ -116,12 +119,57 @@ def test_keyframes_are_fully_pixelated(frames_dir):
         assert not np.array_equal(img, raw)
 
 
-def test_scorer_needing_frames_is_rejected_clearly(clip, backbone, monkeypatch):
+def test_scorer_needing_an_unknown_input_is_rejected_clearly(clip, backbone, monkeypatch):
     monkeypatch.setattr(pipeline, "check_length", lambda *args, **kwargs: 20.0)
     scorer = DummyScorer()
-    scorer.input_kind = "frames"
-    with pytest.raises(NotImplementedError, match="frames"):
+    scorer.input_kind = "i3d"
+    with pytest.raises(NotImplementedError, match="i3d"):
         pipeline.score_video(clip, scorer, backbone=backbone, device=CPU)
+
+
+# ---------------------------------------------------------------- frames input (frame CNN)
+
+def tiny_cnn(method="mean"):
+    """An EfficientNet-B0 frame CNN with random weights (nothing downloaded), as the app uses it."""
+    scorer = CNNScorer(FrameCNN("efficientnet_b0", pretrained=False), device=CPU, method=method)
+    scorer.input_kind = "frames"
+    return scorer
+
+
+@needs_ffmpeg
+def test_frames_path_end_to_end(clip, monkeypatch):
+    def no_backbone(*args, **kwargs):
+        raise AssertionError("a frames model must not load the ResNet-18 backbone")
+
+    monkeypatch.setattr(pipeline, "load_resnet18", no_backbone)
+    result = pipeline.score_video(clip, tiny_cnn())   # no backbone, no device: the CNN has its own
+    df = result.segments
+    assert df["segment_idx"].tolist() == [0, 1, 2]   # 20 s -> 40 frames -> 3 segments of 8 s
+    assert df["score"].between(0, 1).all()
+    assert result.video_score == pytest.approx(df["score"].mean())   # aggregation "mean", not max
+    assert result.top_segment == int(df["score"].idxmax())
+    assert len(result.keyframes) == 3
+
+
+def test_load_frames_uses_the_training_eval_transform(frames_dir):
+    video_dir = frames_dir / "Abuse001_x264"
+    x = pipeline.load_frames(video_dir)
+    assert x.shape == (5, 3, 224, 224) and x.dtype == np.float32
+    transform = build_frame_transform(train=False)
+    first = transform(Image.open(video_dir / "000001.jpg").convert("RGB")).numpy()
+    assert np.array_equal(x[0], first)
+    with pytest.raises(ValueError, match="no frames"):
+        pipeline.load_frames(frames_dir / "empty")
+
+
+@pytest.mark.parametrize("method", ["mean", "max"])
+def test_cnn_video_score_matches_predict_video(method):
+    # The "mean" shortcut must give the model's own video score; other methods ask the model.
+    torch.manual_seed(0)
+    scorer = tiny_cnn(method)
+    x = pipeline.make_segments(np.random.default_rng(0).normal(size=(20, 3, 64, 64)).astype(np.float32))
+    scores = scorer.predict_segments(x)
+    assert pipeline.video_score_of(scorer, x, scores) == pytest.approx(scorer.predict_video(x), abs=1e-6)
 
 
 # ---------------------------------------------------------------- segments
