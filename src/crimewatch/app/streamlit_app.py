@@ -32,8 +32,8 @@ LIMITATIONS = f"""
 - **Training data.** UCF-Crime is mostly US CCTV and YouTube footage, which may not look like a
   Spanish shopping centre.
 - **Clips up to {pipeline.format_time(pipeline.MAX_CLIP_SECONDS)}** each.
-- **{DEMO_LABEL}:** with the DummyScorer, the scores are random.
 """
+DEMO_LIMITATION = f"- **{DEMO_LABEL}:** with the DummyScorer, the scores are random.\n"  # only for the demo model
 
 PRIVACY_NOTE = ("Privacy: each clip is processed in a temporary folder that is deleted right after scoring. Only "
                 "the scores and the blurred frames stay in memory, for this browser session only.")
@@ -61,7 +61,7 @@ def sidebar() -> tuple[str, float]:
                               key=f"threshold_{model}",
                               help="Clips with a crime probability at or above this value are flagged 'Review first'.")
         with st.expander("How to read this / limitations", expanded=True):
-            st.markdown(LIMITATIONS)
+            st.markdown(LIMITATIONS + (DEMO_LIMITATION if model == pipeline.DEMO_MODEL else ""))
     return model, threshold
 
 

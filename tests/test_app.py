@@ -360,6 +360,7 @@ def test_streamlit_page_starts_with_the_frame_cnn_and_its_threshold(cnn_files, m
     sidebar_text = " ".join(" ".join(m.value for m in app.sidebar.markdown).lower().split())  # one line
     assert "human" in sidebar_text and "not proof" in sidebar_text
     assert "segment by segment on the timeline" in sidebar_text               # mean-over-clip caveat
+    assert DEMO_LABEL.lower() not in sidebar_text                             # no demo bullet for a real model
 
 
 def test_streamlit_page_explains_a_missing_checkpoint(cnn_files, monkeypatch):
@@ -375,4 +376,5 @@ def test_streamlit_demo_model_still_shows_the_demo_warning(cnn_files, monkeypatc
     app.sidebar.selectbox[0].select(pipeline.DEMO_MODEL).run()
     assert not app.exception
     assert any(DEMO_LABEL in e.value for e in app.error)                      # red DEMO banner
+    assert any(DEMO_LABEL in m.value for m in app.sidebar.markdown)           # and the demo bullet
     assert app.sidebar.slider[0].value == pytest.approx(0.5)
