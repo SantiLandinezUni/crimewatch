@@ -37,6 +37,7 @@ crimewatch/
 │   ├── privacy.py         face blurring
 │   ├── viz.py             shared plot style
 │   ├── eda.py             EDA helpers (counts, video table, crime coverage, image quality)
+│   ├── errors.py          error analysis helpers (outcomes, recall per class, false alarms by group)
 │   ├── models/            base.py (common interface), baseline, cnn, temporal, mil
 │   ├── train_*.py         training scripts
 │   └── app/               Streamlit prototype (streamlit_app.py page, pipeline.py logic, dummy.py demo model)
