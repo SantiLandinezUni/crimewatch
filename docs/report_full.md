@@ -158,6 +158,17 @@ we have no evidence for that, and it is the wrong pitch to a provider whose busi
 staffing. It is that the same team covers more cameras and spends less of the shift
 scrubbing footage.
 
+**Cost to serve, estimated.** A licence is only a business if inference is cheap, so we
+size it rather than assume it. The model scores 2 frames per second per camera at
+224×224. Taking a conservative 500 frames per second of sustained ResNet-18 inference on
+one mid-range cloud GPU, that GPU covers roughly 250 cameras — about two sites of our
+assumed size. At a list rate near €0.35 per GPU-hour, continuous operation is about
+€3,000 per GPU-year, or **€1,200–1,500 per site per year** once storage and headroom are
+included. Against a €9,000 licence that is a gross margin in the mid-80s, and it stays
+positive even if our throughput estimate is wrong by a factor of three. The caveat
+matters: this is arithmetic from published hardware rates, not a benchmark we ran, and
+the sensitive variable is camera count per site — the one number we could not source.
+
 **We do not claim CrimeWatch reduces theft.** We have no deployment, no control group and
 a 290-video test set. A three-month pilot with one centre group would measure the claim we
 do make: minutes of footage reviewed per incident found, recall on crime, false alarms per

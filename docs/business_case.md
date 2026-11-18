@@ -200,6 +200,22 @@ product*, not a business. The expansion path is adjacent and sequential — reta
 (many more sites, same product), then transport hubs and logistics, then other European
 markets with the same regulatory frame.
 
+### 5.2b Our own cost to serve (estimate, not benchmarked)
+
+A licence is only a business if inference is cheap. Sizing it rather than assuming it:
+
+- 2 fps per camera at 224×224 is the rate the model was trained and evaluated at.
+- Conservatively 500 frames/s of sustained ResNet-18 inference on one mid-range cloud
+  GPU → roughly **250 cameras per GPU**, about two sites at our assumed size.
+- ~€0.35 per GPU-hour continuous ≈ **€3,000 per GPU-year** → **€1,200–1,500 per site per
+  year** with storage and headroom.
+- Against a €9,000 licence: **gross margin in the mid-80s**, still positive if the
+  throughput estimate is wrong by 3×.
+
+Caveat to state in the report: this is arithmetic from published hardware rates, not a
+benchmark we ran, and it is most sensitive to cameras per site — the figure we could not
+source (see 5.1).
+
 ### 5.3 Customer-side economics
 
 A security guard under the Convenio Colectivo Estatal de Empresas de Seguridad

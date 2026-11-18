@@ -153,21 +153,31 @@ slide 3.
 
 ## Timing
 
-| Slide | Seconds | Presenter |
-|---|---:|---|
-| 1 Title | 15 | Hamza |
-| 2 Operator problem | 50 | Hamza |
-| 3 Triage, not detection | 40 | Hamza |
-| 4 Market and model | 50 | Hamza |
-| 5 The data | 50 | Carla |
-| 6 What's wrong with the data | 60 | Carla |
-| 7 Method | 60 | Fede + Massimo |
-| 8 Results | 70 | Massimo |
-| 9 Where it fails | 50 | Carla |
-| 10 Demo | 80 | Santi |
-| 11 Responsible AI | 50 | Hamza |
-| 12 Limitations and next steps | 45 | Hamza |
-| **Total** | **9:40** | |
+| Slide | Seconds | Starts at | Presenter |
+|---|---:|---:|---|
+| 1 Title | 10 | 0:00 | Hamza |
+| 2 Operator problem | 40 | 0:10 | Hamza |
+| 3 Triage, not detection | 35 | 0:50 | Hamza |
+| 4 Market and model | 40 | 1:25 | Hamza |
+| 5 The data | 50 | 2:05 | Carla |
+| 6 What's wrong with the data | 60 | 2:55 | Carla |
+| 7 Method | 60 | 3:55 | Fede + Massimo |
+| 8 Results | 70 | 4:55 | Massimo |
+| 9 Where it fails | 50 | 6:05 | Carla |
+| 10 Demo | 80 | 6:55 | Santi |
+| 11 Responsible AI | 45 | 8:15 | Hamza |
+| 12 Limitations and next steps | 40 | 9:00 | Hamza |
+| **Total** | **580 s** | **ends 9:40** | |
+
+**Rehearse against the "Starts at" column, not the per-slide seconds.** Put a stopwatch
+where the speaker can see it. If the clock is ahead of the column when a slide opens, the
+previous speaker ran long and the next one must take it back — do not let it compound to
+slide 10, which is the slide worth the most.
+
+An earlier version of this table listed the same per-slide times but stated a total of
+9:40; the seconds actually summed to 10:20, which is over the slot. The fix was 40 seconds
+cut from slides 1, 2, 3, 4, 11 and 12 — all of them Hamza's, so no other presenter's time
+changed. The deck's speaker notes carry these times and the cumulative start.
 
 ## Two things the team must decide, not drift into
 

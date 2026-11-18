@@ -349,11 +349,24 @@ the app is blurred first (`crimewatch.privacy`).
 pytest -q
 ```
 
-**Full pipeline.** TODO: the pipeline has not been built yet. The planned order is:
+**Full pipeline**, in this order:
 
 1. Download the data (`data/README.md`).
-2. Build the splits (`crimewatch.splits`), extract frames (`crimewatch.frames`) and features (`crimewatch.features`).
-3. Run the notebooks in order, `01_eda` to `06_error_analysis`, restarting the kernel and running all cells.
+2. Build the splits (`crimewatch.splits`), extract frames (`crimewatch.frames`) and, for the
+   temporal models, cache features (`crimewatch.features`).
+3. Train a model with `crimewatch.train_cnn`. The exact invocation for each model, including
+   the arch flag and the two-stage schedule, is in the matching `scripts/train_*.slurm`.
+4. Rebuild the comparison table across every `results/*/metrics.json`:
+
+   ```bash
+   python -m crimewatch.metrics      # writes results/comparison_table.csv
+   ```
+
+5. Run the notebooks in order, `01_eda` to `06_error_analysis`, restarting the kernel and
+   running all cells.
+
+Trained results currently in `results/` are `cnn_resnet18_binary`, `cnn_efficientnet_b0_binary`
+and two ResNet-18 ablations (frozen backbone, no augmentation).
 
 Seeds are fixed (`set_seed(42)`); the validation set is 15% of the official training videos,
 stratified by class, and the test split is used only for the final evaluation.
@@ -431,12 +444,43 @@ save its outputs to `results/<model_name>/` (with a `threshold` key in `metrics.
 
 ## Results
 
-TODO: no model has been trained yet. The final comparison will be in `results/comparison_table.csv`
-and `results/summary.md`.
+Full table and commentary in [`results/summary.md`](results/summary.md); the machine-readable
+version is `results/comparison_table.csv`, rebuilt by `python -m crimewatch.metrics`.
+
+Binary task, crime vs normal, 290 test videos. Threshold fixed on validation, test evaluated once.
+
+| Model | Val AUC | Test ROC-AUC [95% CI] | Recall | False alarm rate | Frame AUC |
+|---|---|---|---|---|---|
+| Image properties only *(reference, train CV)* | 0.698 ± 0.033 | not run on test | — | — | — |
+| `cnn_efficientnet_b0_binary` | 0.943 | 0.909 [0.875, 0.940] | 0.857 | 0.180 | 0.781 |
+| **`cnn_resnet18_binary`** | 0.929 | **0.943 [0.917, 0.966]** | **0.900** | 0.187 | 0.791 |
+
+The image-properties row is not one of our models: it is a logistic regression on brightness,
+contrast, sharpness and colourfulness alone. It is the floor a real model has to clear, and the
+gap to it is the evidence the network learned events rather than camera quality.
+
+Ablations on validation (ResNet-18): frozen backbone 0.917, no augmentation 0.9291, full
+fine-tune with augmentation 0.9292.
+
+Not run: the frozen-feature baseline, CNN-LSTM, R(2+1)D, MIL, and the 14-class task. Code for
+some of these exists on unmerged branches; no results were produced before the freeze.
 
 ## Limitations
 
-TODO.
+Fuller list in [`results/summary.md`](results/summary.md). The ones that change how the numbers
+should be read:
+
+- **Small test set.** 290 videos. The 95% CI on our best model is about five points wide, so
+  differences smaller than that are not interpretable — including the gap between our two models.
+- **Weak labels.** The median crime video is only 14% crime by duration, so most frame labels
+  inside a crime video are wrong. Frame-level AUC (0.791) is well below video-level (0.943).
+- **A measurable shortcut.** Image properties alone reach AUC 0.698 on this data. Crime footage
+  is systematically lower-quality, so part of any model's score may be reading the camera.
+- **Balanced data, unbalanced reality.** The test set is 48% crime. In a real shopping centre
+  crime is a tiny fraction of footage, so most alarms would be false even at this accuracy.
+- **One architecture family.** No temporal model and no MIL were completed, so we have no
+  evidence about whether they would help here.
+- **No deployment evidence.** No pilot, no control group, no measurement of review time.
 
 ## References
 
@@ -464,8 +508,15 @@ TODO.
 - Carreira, J., & Zisserman, A. (2017). Quo Vadis, Action Recognition? A New Model and the Kinetics
   Dataset. *CVPR*. The I3D network behind those features (ResNet-50 version from
   <https://github.com/Tushar-N/pytorch-resnet3d>, according to the RTFM README).
-- TODO: every other pretrained model and external code used, added when used.
+- He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep Residual Learning for Image Recognition.
+  *CVPR*. ResNet-18, used via `torchvision` with ImageNet weights.
+- Tan, M., & Le, Q. (2019). EfficientNet: Rethinking Model Scaling for Convolutional Neural
+  Networks. *ICML*. EfficientNet-B0, used via `torchvision` with ImageNet weights.
+- Wu, W., et al. YuNet face detector, used in `crimewatch.privacy` for face blurring; its licence
+  is bundled with the weights in the repository.
 
 ## AI-use declaration
 
-TODO.
+Per-member declarations are in [`docs/ai_use_declaration.md`](docs/ai_use_declaration.md), which
+is reproduced as Section 10 of the report. Each member states which assistant they used, for what,
+and what they verified themselves.
