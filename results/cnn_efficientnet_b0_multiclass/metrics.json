@@ -1,0 +1,121 @@
+{
+  "roc_auc": 0.8965238095238096,
+  "pr_auc": 0.8927730722498146,
+  "f1": 0.7908745247148288,
+  "precision": 0.8455284552845529,
+  "recall": 0.7428571428571429,
+  "specificity": 0.8733333333333333,
+  "false_alarm_rate": 0.12666666666666668,
+  "accuracy": 0.8103448275862069,
+  "tp": 104,
+  "fp": 19,
+  "tn": 131,
+  "fn": 36,
+  "n": 290,
+  "n_pos": 140,
+  "threshold": 0.8673204816877842,
+  "test_auc_ci95": [
+    0.8577119047619048,
+    0.931002380952381
+  ],
+  "frame_auc": 0.7750215124745854,
+  "val_auc": 0.9388661202185793,
+  "aggregation": "mean",
+  "threshold_rule": "max_f1",
+  "best_epoch": 10,
+  "val_macro_f1": 0.3673404086141526,
+  "balance": "weights",
+  "val_macro_f1_by_balance": {
+    "weights": 0.39734935706066415,
+    "sampler": 0.37638944456305856
+  },
+  "dev_run": false,
+  "macro_f1": 0.2092440743676529,
+  "class_accuracy": 0.47586206896551725,
+  "per_class": {
+    "Normal": {
+      "precision": 0.8515625,
+      "recall": 0.7266666666666667,
+      "f1": 0.7841726618705036,
+      "support": 150
+    },
+    "Abuse": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 2
+    },
+    "Arrest": {
+      "precision": 0.16666666666666666,
+      "recall": 0.2,
+      "f1": 0.18181818181818182,
+      "support": 5
+    },
+    "Arson": {
+      "precision": 0.2,
+      "recall": 0.3333333333333333,
+      "f1": 0.25,
+      "support": 9
+    },
+    "Assault": {
+      "precision": 0.14285714285714285,
+      "recall": 0.3333333333333333,
+      "f1": 0.2,
+      "support": 3
+    },
+    "Burglary": {
+      "precision": 0.1111111111111111,
+      "recall": 0.15384615384615385,
+      "f1": 0.12903225806451613,
+      "support": 13
+    },
+    "Explosion": {
+      "precision": 0.75,
+      "recall": 0.14285714285714285,
+      "f1": 0.24,
+      "support": 21
+    },
+    "Fighting": {
+      "precision": 0.14285714285714285,
+      "recall": 0.2,
+      "f1": 0.16666666666666666,
+      "support": 5
+    },
+    "RoadAccidents": {
+      "precision": 0.40625,
+      "recall": 0.5652173913043478,
+      "f1": 0.4727272727272727,
+      "support": 23
+    },
+    "Robbery": {
+      "precision": 0.02857142857142857,
+      "recall": 0.2,
+      "f1": 0.05,
+      "support": 5
+    },
+    "Shooting": {
+      "precision": 0.5,
+      "recall": 0.043478260869565216,
+      "f1": 0.08,
+      "support": 23
+    },
+    "Shoplifting": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 21
+    },
+    "Stealing": {
+      "precision": 0.2727272727272727,
+      "recall": 0.6,
+      "f1": 0.375,
+      "support": 5
+    },
+    "Vandalism": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 5
+    }
+  }
+}
