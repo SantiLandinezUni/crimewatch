@@ -120,6 +120,8 @@ class LogRegBaseline(VideoScorer):
         seed: random seed of the solver.
     """
 
+    input_kind: str = "features"  # the app passes ResNet-18 features (crimewatch.app.pipeline.score_video)
+
     def __init__(self, C: float = 0.01, aggregation: str = "mean", seed: int = config.SEED) -> None:
         if aggregation not in AGGREGATIONS:
             raise ValueError(f"aggregation must be one of {AGGREGATIONS}, got {aggregation!r}")
@@ -135,8 +137,16 @@ class LogRegBaseline(VideoScorer):
         return self
 
     def predict_segments(self, x: Any) -> np.ndarray:
-        """Crime probability of each segment of one video; x has shape (n_segments, n_features)."""
-        return self.pipeline.predict_proba(np.asarray(x, dtype=np.float32))[:, 1]
+        """Crime probability of each segment of one video.
+
+        Args:
+            x: segment vectors (n_segments, n_features), or per-frame features (n_segments, 16, n_features)
+                as the app passes them (input_kind "features"); frames are then averaged per segment.
+        """
+        x = np.asarray(x, dtype=np.float32)
+        if x.ndim == 3:
+            x = x.mean(axis=1)
+        return self.pipeline.predict_proba(x)[:, 1]
 
     def predict_video(self, x: Any) -> float:
         """Video score = segment scores combined with self.aggregation (chosen on validation)."""

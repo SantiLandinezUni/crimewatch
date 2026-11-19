@@ -130,3 +130,14 @@ def test_quick_run_gets_its_own_name(tmp_path):
           checkpoints_dir=tmp_path / "ckpt", c_grid=(1.0,))
     assert (tmp_path / "results" / "baseline_logreg_max4" / "metrics.json").exists()
     assert not (tmp_path / "results" / "baseline_logreg").exists()
+
+
+def test_predict_segments_accepts_app_shape(tmp_path):
+    """The app passes (n_segments, 16, n_features); it must equal scoring the averaged segments."""
+    feats, splits, _ = make_fake(tmp_path)
+    segs = B.load_video_segments(splits["train"]["video_id"].tolist(), feats)
+    model = B.LogRegBaseline(C=1.0).fit(segs, splits["train"]["label"].to_numpy())
+    frames = np.load(feats / f"{splits['train']['video_id'][0]}.npy").astype(np.float32)
+    per_frame = frames.reshape(-1, 16, D)
+    assert np.allclose(model.predict_segments(per_frame), model.predict_segments(B.segment_features(frames)))
+    assert B.LogRegBaseline.input_kind == "features"
