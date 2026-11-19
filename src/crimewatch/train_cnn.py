@@ -20,7 +20,7 @@ Binary task (crime vs normal):
     (mean / max / top-3 mean) and the decision threshold.
 
 Multiclass task (14 classes, config.CLASS_NAMES):
-    Loss CrossEntropyLoss. Class imbalance (Normal is about half the videos, Shooting has 22 train
+    Loss CrossEntropyLoss. Class imbalance (Normal is about half the videos, Shooting has 23 train
     videos) is handled in one of two ways, --balance:
         weights: every class weighs the same in the loss (datasets.make_class_weights, "balanced" rule).
         sampler: every class is drawn equally often (datasets.make_weighted_sampler), plain loss.
