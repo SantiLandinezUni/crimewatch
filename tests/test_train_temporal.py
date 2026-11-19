@@ -97,3 +97,56 @@ def test_final_evaluation_explains_missing_metrics(fake_data, monkeypatch):
     install_fake_metrics(monkeypatch, types.SimpleNamespace())
     with pytest.raises(RuntimeError, match="Fede"):
         tt.final_evaluation(tt.CNNLSTM(feature_dim=D, hidden=8), cfg, loaders, CPU)
+
+
+def fede_frame_level_auc(segment_scores, events, fps=2):
+    """Same logic as Fede's crimewatch.metrics.frame_level_auc (copied so this test runs without it)."""
+    from sklearn.metrics import roc_auc_score
+    n = np.rint((segment_scores["end_sec"] - segment_scores["start_sec"]) * fps).astype(int).to_numpy()
+    frames = pd.DataFrame({
+        "video_id": np.repeat(segment_scores["video_id"].to_numpy(), n),
+        "score": np.repeat(segment_scores["score"].to_numpy(dtype=float), n),
+        "t": np.repeat(segment_scores["start_sec"].to_numpy(dtype=float), n)
+             + np.concatenate([np.arange(k) for k in n]) / fps})
+    frames["label"] = 0
+    for e in events.itertuples(index=False):
+        frames.loc[(frames["video_id"] == e.video_id) & frames["t"].between(e.start_sec, e.end_sec), "label"] = 1
+    return float(roc_auc_score(frames["label"], frames["score"]))
+
+
+def test_add_frame_auc_uses_test_videos_real_fps_and_video_length(tmp_path, monkeypatch):
+    """A model that scores exactly the annotated seconds high gets frame AUC 1.0, and it lands in metrics.json."""
+    install_fake_metrics(monkeypatch, types.SimpleNamespace(frame_level_auc=fede_frame_level_auc))
+    folder = tmp_path / "results" / "cnn_lstm"
+    folder.mkdir(parents=True)
+    (folder / "metrics.json").write_text('{"roc_auc": 0.9}')
+    pd.DataFrame({"video_id": ["Abuse028_x264", "Normal_Videos001_x264", "Abuse999_x264"],
+                  "split": ["test", "test", "val"]}).to_csv(folder / "predictions.csv", index=False)
+    # Abuse028: event frames 165-240 at 15 fps = 11-16 s -> segment 1 (8-16 s). Video is 20 s long (40 frames).
+    pd.DataFrame({"video_id": ["Abuse028_x264"] * 3 + ["Normal_Videos001_x264", "Abuse999_x264"],
+                  "segment_idx": [0, 1, 2, 0, 0], "start_sec": [0.0, 8.0, 16.0, 0.0, 0.0],
+                  "end_sec": [8.0, 16.0, 24.0, 8.0, 8.0], "score": [0.1, 0.9, 0.1, 0.2, 0.5]}
+                 ).to_csv(folder / "segment_scores.csv", index=False)
+    pd.DataFrame({"video_id": ["Abuse028_x264", "Normal_Videos001_x264"], "orig_fps": [15.0, 30.0],
+                  "n_extracted_frames": [40, 16]}).to_csv(tmp_path / "metadata.csv", index=False)
+    ann = tmp_path / "annotations"
+    ann.mkdir()
+    (ann / "Temporal_Anomaly_Annotation_for_Testing_Videos.txt").write_text(
+        "Abuse028_x264.mp4  Abuse  165  240  -1  -1\nNormal_Videos001_x264.mp4  Normal  -1  -1  -1  -1\n")
+
+    events = tt.annotated_events(pd.read_csv(tmp_path / "metadata.csv"), ann)
+    assert events.loc[0, "start_sec"] == pytest.approx(11.0)          # 165 / 15 fps, not 165 / 30
+
+    auc = tt.add_frame_auc("cnn_lstm", tmp_path / "results", tmp_path / "metadata.csv", ann)
+    saved = __import__("json").loads((folder / "metrics.json").read_text())
+    assert saved["roc_auc"] == 0.9 and saved["frame_auc"] == pytest.approx(auc)
+    # The model is high only on 8-16 s, the event is 11-16 s, so the AUC is high but below 1.
+    assert 0.8 < auc < 1.0
+
+
+def test_clip_to_video_length_cuts_padding():
+    segs = pd.DataFrame({"video_id": ["A"] * 3, "segment_idx": [0, 1, 2], "start_sec": [0.0, 8.0, 16.0],
+                         "end_sec": [8.0, 16.0, 24.0], "score": [0.1, 0.2, 0.3]})
+    meta = pd.DataFrame({"video_id": ["A"], "n_extracted_frames": [20]})   # 10 s at 2 fps
+    out = tt.clip_to_video_length(segs, meta)
+    assert out["end_sec"].tolist() == [8.0, 10.0]                         # segment 2 is pure padding

@@ -19,5 +19,6 @@
     0.9551035714285714
   ],
   "val_auc": 0.9118852459016393,
-  "threshold_rule": "max_f1 on validation"
+  "threshold_rule": "max_f1 on validation",
+  "frame_auc": 0.7797740368259335
 }

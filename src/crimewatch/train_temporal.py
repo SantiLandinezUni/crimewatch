@@ -13,6 +13,7 @@ Usage:
     python -m crimewatch.train_temporal                                  # full run (Mac, ~minutes per epoch)
     python -m crimewatch.train_temporal --search                         # + grid on hidden, k, encoder
     python -m crimewatch.train_temporal --eval-only                      # re-run step 3-4 from the checkpoint
+    python -m crimewatch.train_temporal --frame-auc                      # add frame_auc to metrics.json only
 
 Hyperparameters (defaults) and why:
     AdamW, lr 1e-3, weight decay 1e-4: standard for a small recurrent head trained from scratch;
@@ -239,7 +240,71 @@ def final_evaluation(model: CNNLSTM, cfg: TrainConfig, loaders: dict[str, DataLo
                           segment_table(loaders["test"], test_segs)], ignore_index=True)
     metrics.save_results(cfg.model_name, predictions, results, {**asdict(cfg), **(extra_config or {})},
                          segment_scores=segments)
+    if config.METADATA_PATH.exists():
+        results["frame_auc"] = add_frame_auc(cfg.model_name)
+    else:
+        log.warning("%s not found: frame_auc skipped. Add it later with --frame-auc.", config.METADATA_PATH)
     return results
+
+
+# ---------------------------------------------------------------- frame-level AUC (from saved results)
+
+def annotated_events(metadata: pd.DataFrame, annotations_dir: Path = config.ANNOTATIONS_DIR) -> pd.DataFrame:
+    """The annotated crime events of the test videos, in seconds, using each video's REAL frame rate.
+
+    The annotation file gives frame numbers of the original video. eda.load_temporal_annotations
+    converts them with 30 fps for every video; here we divide by orig_fps from metadata.csv instead,
+    because not every UCF-Crime video is exactly 30 fps. Videos missing from metadata keep 30 fps.
+    """
+    from crimewatch.eda import VIDEO_FPS, load_temporal_annotations   # Carla's/Fede's EDA helpers
+
+    events = load_temporal_annotations(annotations_dir)
+    fps = events["video_id"].map(metadata.set_index("video_id")["orig_fps"]).fillna(VIDEO_FPS)
+    events["start_sec"] = events["start_frame"] / fps
+    events["end_sec"] = events["end_frame"] / fps
+    return events
+
+
+def clip_to_video_length(segments: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataFrame:
+    """Cut each video's last segment at the real end of the video.
+
+    The last segment is padded with copies of the last frame, so without this the padded frames would
+    count as extra "normal" frames in the frame-level AUC.
+    """
+    length = segments["video_id"].map(metadata.set_index("video_id")["n_extracted_frames"]) / config.FPS
+    segments = segments.copy()
+    segments["end_sec"] = np.minimum(segments["end_sec"], length.fillna(segments["end_sec"]))
+    return segments[segments["end_sec"] > segments["start_sec"]]
+
+
+def add_frame_auc(model_name: str = "cnn_lstm", results_dir: Path = config.RESULTS_DIR,
+                  metadata_path: Path = config.METADATA_PATH,
+                  annotations_dir: Path = config.ANNOTATIONS_DIR) -> float:
+    """Compute the frame-level ROC-AUC on TEST videos from the saved segment_scores.csv and add it
+    to metrics.json as "frame_auc". No retraining: it only reads the saved results.
+
+    Uses Fede's crimewatch.metrics.frame_level_auc (the UCF-Crime benchmark metric, Sultani et al. 2018).
+
+    Returns:
+        The frame-level AUC.
+    """
+    from crimewatch import metrics
+
+    folder = Path(results_dir) / model_name
+    preds = pd.read_csv(folder / "predictions.csv")
+    test_ids = set(preds.loc[preds["split"] == "test", "video_id"])
+    segments = pd.read_csv(folder / "segment_scores.csv")
+    segments = segments[segments["video_id"].isin(test_ids)]       # only test videos are annotated
+    metadata = pd.read_csv(metadata_path)
+
+    frame_auc = metrics.frame_level_auc(clip_to_video_length(segments, metadata),
+                                        annotated_events(metadata, annotations_dir), fps=config.FPS)
+    metrics_path = folder / "metrics.json"
+    saved = json.loads(metrics_path.read_text())
+    saved["frame_auc"] = frame_auc
+    metrics_path.write_text(json.dumps(saved, indent=2) + "\n")
+    log.info("frame_auc = %.4f added to %s", frame_auc, metrics_path)
+    return frame_auc
 
 
 # ---------------------------------------------------------------- CLI
@@ -266,6 +331,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--num-workers", type=int, default=0)
     p.add_argument("--search", action="store_true", help=f"grid search on validation: {SEARCH_GRID}")
     p.add_argument("--eval-only", action="store_true", help="skip training, load the checkpoint, evaluate")
+    p.add_argument("--frame-auc", action="store_true",
+                   help="only add frame_auc to results/<model-name>/metrics.json from the saved segment scores")
     return p.parse_args(argv)
 
 
@@ -274,7 +341,10 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args = parse_args(argv)
     name = args.model_name or ("cnn_lstm" if args.encoder == "lstm" else "cnn_transformer")
-    cfg = TrainConfig(model_name=name, encoder=args.encoder, hidden=args.hidden, k=args.k, dropout=args.dropout,
+    if args.frame_auc:
+        add_frame_auc(name)
+        return 0
+    cfg =TrainConfig(model_name=name, encoder=args.encoder, hidden=args.hidden, k=args.k, dropout=args.dropout,
                       lr=args.lr, weight_decay=args.weight_decay, batch_size=args.batch_size, epochs=args.epochs,
                       patience=args.patience, max_len=args.max_len, max_videos=args.max_videos)
     set_seed(cfg.seed)
