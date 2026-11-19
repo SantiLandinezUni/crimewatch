@@ -32,8 +32,8 @@ ranked queue of clips instead of hours of recordings.
 | Model | Val AUC | Test ROC-AUC [95 % CI] | PR-AUC | F1 | Recall | Precision | False alarm rate | Frame AUC |
 |---|---|---|---|---|---|---|---|---|
 | Image properties only *(reference)* | 0.698 ± 0.033 | not run on test | — | — | — | — | — | — |
-| `cnn_efficientnet_b0_binary` | 0.943 | 0.909 [0.875, 0.940] | 0.902 | 0.836 | 0.857 | 0.816 | 0.180 | 0.781 |
-| **`cnn_resnet18_binary`** | 0.929 | **0.943 [0.917, 0.966]** | 0.945 | 0.857 | **0.900** | 0.818 | 0.187 | 0.791 |
+| **`cnn_efficientnet_b0_binary`** *(selected)* | **0.943** | 0.909 [0.875, 0.940] | 0.902 | 0.836 | 0.857 | 0.816 | 0.180 | 0.781 |
+| `cnn_resnet18_binary` | 0.929 | 0.943 [0.917, 0.966] | 0.945 | 0.857 | 0.900 | 0.818 | 0.187 | 0.791 |
 | `baseline_logreg` | not run | not run | — | — | — | — | — | — |
 | `cnn_lstm` | not run | not run | — | — | — | — | — | — |
 | `mil_resnet18` / `mil_i3d` | not run | not run | — | — | — | — | — | — |
@@ -43,13 +43,23 @@ on brightness, contrast, sharpness and colourfulness only, fitted on the trainin
 with 5-fold cross-validation (Section 3.5 of the Data section). It contains no image
 content at all, so it is the floor a real model must clear.
 
-**Operating point.** Threshold chosen on validation with the `max_f1` rule, then applied
-once to test. At that point `cnn_resnet18_binary` gives:
+**Model selection.** The selected model is the one with the higher **validation** AUC,
+decided before the test split was touched: `cnn_efficientnet_b0_binary` (0.943 vs 0.929).
+That is the model the prototype ships and the model every deployment number below refers
+to. `cnn_resnet18_binary` has the higher *test* score (0.943 vs 0.909) and is reported as a
+comparison only — promoting it would mean selecting a model on the test set, which is the
+one thing this protocol exists to prevent. The intervals overlap, so neither result shows a
+real difference between the backbones.
+
+**Operating point.** Threshold chosen on validation with the `max_f1` rule (0.516), then
+applied once to test. At that point `cnn_efficientnet_b0_binary` gives:
 
 | | Predicted crime | Predicted normal |
 |---|---|---|
-| **Actually crime** (140) | 126 | 14 |
-| **Actually normal** (150) | 28 | 122 |
+| **Actually crime** (140) | 120 | 20 |
+| **Actually normal** (150) | 27 | 123 |
+
+Recall 0.857, precision 0.816, false-alarm rate 0.180.
 
 ### Ablations (validation only, ResNet-18)
 
@@ -69,20 +79,22 @@ results folder before the freeze.
 
 ## Conclusions
 
-1. **The approach works, and it is not just reading the camera.** Our best model reaches
-   test ROC-AUC 0.943 against an image-properties floor of 0.698. That gap is the
+1. **The approach works, and it is not just reading the camera.** Our selected model
+   reaches test ROC-AUC 0.909 against an image-properties floor of 0.698. That gap is the
    evidence that the network learned something about events rather than about equipment —
    a check worth making, because crime videos in this dataset are systematically
    lower-quality footage (Section 3.5).
-2. **At the shipped operating point we catch 126 of 140 crime videos and raise 28 false
-   alarms on 150 normal ones** — recall 0.900, false alarm rate 0.187. That trade is
+2. **At the shipped operating point we catch 120 of 140 crime videos and raise 27 false
+   alarms on 150 normal ones** — recall 0.857, false alarm rate 0.180. That trade is
    deliberate: in triage a missed incident costs more than an extra clip in the queue.
 3. **The model finds the right video more reliably than the right moment.** Frame-level
-   AUC is 0.791 against 0.943 at video level. This matters commercially, because the
+   AUC is 0.781 against 0.909 at video level. This matters commercially, because the
    product's value is the timeline telling an operator *which 8 seconds* to watch.
-4. **We cannot say which backbone is better.** EfficientNet-B0 wins on validation
-   (0.943 vs 0.929) and loses on test (0.909 vs 0.943), and the confidence intervals
-   overlap. With 290 test videos, model selection at this margin is noise.
+4. **We cannot say which backbone is better, which is exactly why the rule is fixed in
+   advance.** EfficientNet-B0 wins on validation (0.943 vs 0.929) and loses on test
+   (0.909 vs 0.943), and the confidence intervals overlap. With 290 test videos, model
+   selection at this margin is noise — so it is decided on validation, which hands us the
+   model with the lower test score. We report it that way on purpose.
 5. **Fine-tuning earns its place; augmentation did not measurably help.** Unfreezing the
    last blocks is worth about 1.2 validation AUC points over a frozen backbone. Our
    augmentation set changed validation AUC by 0.0001, which is nothing. We report it

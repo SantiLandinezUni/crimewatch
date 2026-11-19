@@ -39,12 +39,16 @@ convolutional networks on UCF-Crime, 1,900 real surveillance videos covering 13 
 types, and evaluated them on the official 290-video test split under a protocol that
 touches the test set once per model.
 
-Our best model, a fine-tuned ResNet-18, reaches a test ROC-AUC of **0.943 (95 % CI
-0.917–0.966)** and catches **126 of 140 crime videos** at an operating point chosen on
-validation, raising 28 false alarms across 150 normal videos. A logistic regression on
-image properties alone — brightness, sharpness, colour, no content — reaches 0.698 on
-the same data, so the gap between 0.698 and 0.943 is our evidence that the network
-learned something about events rather than about cameras. A working Streamlit prototype
+Our selected model is a fine-tuned **EfficientNet-B0**, chosen on validation AUC (0.943)
+before the test split was touched. On test it reaches a ROC-AUC of **0.909 (95 % CI
+0.875–0.940)** and catches **120 of 140 crime videos** at an operating point also fixed on
+validation, raising 27 false alarms across 150 normal videos. ResNet-18 scores higher on
+test (0.943) and lower on validation (0.929); we report that comparison in Section 5 but
+do not promote it, because selecting the model on the test split is the specific error our
+protocol exists to prevent. A logistic regression on image properties alone — brightness,
+sharpness, colour, no content — reaches 0.698 on the same data, so the gap between 0.698
+and 0.909 is our evidence that the network learned something about events rather than
+about cameras. A working Streamlit prototype
 demonstrates the ranked-review workflow with every displayed frame pixelated.
 
 The main limitation is breadth: we completed one architecture family, so we cannot say
@@ -335,9 +339,23 @@ head damaging the pretrained features.
 left-right orientation are arbitrary in CCTV, and lighting varies through the day. **No
 vertical flips**: surveillance footage is never upside down.
 
-**From frames to a video score.** Frame probabilities are aggregated per video. Mean, max
-and top-3 mean were compared on validation; **mean** won for both backbones. Segment scores
-are also written out, giving the frame-level AUC and the timeline the prototype displays.
+**From frames to a video score.** Frame probabilities are aggregated per video. Three rules
+were compared on validation, and the choice was made there, never on test:
+
+| Aggregation | EfficientNet-B0 | ResNet-18 |
+|---|---:|---:|
+| **Mean over all frames** | **0.943** | **0.929** |
+| Top-3 mean | 0.889 | 0.900 |
+| Max | 0.880 | 0.894 |
+
+**Mean** wins, which is worth pausing on, because it is the opposite of what the weak-label
+story predicts. If a crime video is only 14 % crime, the max over frames should be the
+informative statistic and the mean should be diluted by the 86 % of frames that look normal.
+That it loses by six points suggests the model is picking up a diffuse, whole-video signal —
+scene, lighting, camera — as much as the event itself, which is exactly the shortcut risk
+Section 3.5 measures. We report the aggregation we validated and flag that this result is
+evidence *for* the shortcut concern, not against it. Segment scores are also written out,
+giving the frame-level AUC and the timeline the prototype displays.
 
 **The noisy-label problem.** Every frame of a crime video inherits the label "crime", but
 the median crime video is only 14 % crime (Section 3.4), so most of those frame labels are
@@ -362,15 +380,27 @@ as a limit on our evidence rather than as a finding about those methods.
 | Model | Val AUC | Test ROC-AUC [95 % CI] | PR-AUC | F1 | Recall | Precision | False alarm rate | Frame AUC |
 |---|---|---|---|---|---|---|---|---|
 | Image properties only *(reference)* | 0.698 ± 0.033 | — | — | — | — | — | — | — |
-| `cnn_efficientnet_b0_binary` | 0.943 | 0.909 [0.875, 0.940] | 0.902 | 0.836 | 0.857 | 0.816 | 0.180 | 0.781 |
-| **`cnn_resnet18_binary`** | 0.929 | **0.943 [0.917, 0.966]** | 0.945 | 0.857 | **0.900** | 0.818 | 0.187 | 0.791 |
+| **`cnn_efficientnet_b0_binary`** *(selected)* | **0.943** | 0.909 [0.875, 0.940] | 0.902 | 0.836 | 0.857 | 0.816 | 0.180 | 0.781 |
+| `cnn_resnet18_binary` | 0.929 | 0.943 [0.917, 0.966] | 0.945 | 0.857 | 0.900 | 0.818 | 0.187 | 0.791 |
 
-At the operating point chosen on validation, `cnn_resnet18_binary` gives:
+**Which row is "our model" is decided by the Val AUC column, not the test column.**
+EfficientNet-B0 has the higher validation AUC, so it is the model we selected, the model
+the prototype ships, and the model every deployment claim in this report refers to. Its
+test ROC-AUC is 0.909. ResNet-18's 0.943 is the higher test number and we report it
+openly, but promoting it would mean choosing a model by its test score — leakage by
+hindsight, and the one failure the protocol in Section 4.1 is built to prevent. The two
+confidence intervals overlap, so there is no evidence either backbone is truly better
+(Section 5.3).
+
+At the operating point fixed on validation (`max_f1`, threshold 0.516),
+`cnn_efficientnet_b0_binary` gives:
 
 | | Predicted crime | Predicted normal |
 |---|---|---|
-| **Actually crime** (140) | 126 | 14 |
-| **Actually normal** (150) | 28 | 122 |
+| **Actually crime** (140) | 120 | 20 |
+| **Actually normal** (150) | 27 | 123 |
+
+Recall 0.857, precision 0.816, false-alarm rate 0.180.
 
 ### 5.2 Ablations (validation only, ResNet-18)
 
@@ -385,23 +415,49 @@ measurable difference** — 0.0001 — which we report rather than dropping the 
 
 ### 5.3 Reading the results
 
-**The models clear the shortcut floor.** Image properties alone reach 0.698; our best model
-reaches 0.943. That gap is the evidence the network learned about events rather than about
-camera characteristics, and it is the comparison the data in Section 3.5 demands.
+**The models clear the shortcut floor.** Image properties alone reach 0.698; our selected
+model reaches 0.909 on test. That gap is the evidence the network learned about events
+rather than about camera characteristics, and it is the comparison the data in Section 3.5
+demands.
 
-**Recall is a business decision.** At the shipped operating point we catch 126 of 140 crime
-videos and raise 28 false alarms on 150 normal ones. We chose a recall-weighted threshold
+**Recall is a business decision.** At the shipped operating point we catch 120 of 140 crime
+videos and raise 27 false alarms on 150 normal ones. We chose a recall-weighted threshold
 because in triage a missed incident costs more than an extra clip in the queue; the cost is
-precision of 0.818.
+precision of 0.816.
 
 **The models find the right video more reliably than the right moment.** Frame-level AUC is
-0.791 against 0.943 at video level. This matters commercially, because the product's value
+0.781 against 0.909 at video level. This matters commercially, because the product's value
 is the timeline that tells an operator which eight seconds to watch.
 
-**We cannot name a best backbone.** EfficientNet-B0 wins on validation (0.943 vs 0.929) and
-loses on test (0.909 vs 0.943), and the confidence intervals overlap. With 290 test videos,
-selection at this margin is noise. The honest statement is that the approach works, not
-that one architecture is better.
+**Our test set is 48 % crime; a shopping centre is not.** Precision of 0.816 is an artefact
+of a balanced benchmark, and quoting it as a deployment number would be dishonest. Holding
+the measured operating point fixed (recall 0.857, false-alarm rate 0.180) and varying only
+the prevalence of crime in the incoming footage:
+
+| Crime prevalence | Precision | Flagged clips per real incident |
+|---|---:|---:|
+| 48 % *(our test set)* | 81.5 % | 1.2 |
+| 5 % | 20.0 % | 5.0 |
+| 1 % | 4.6 % | 21.8 |
+| 0.1 % | 0.5 % | 211 |
+
+At a plausible 1 % prevalence the operator opens about **22 clips to find one real
+incident**. That sounds damning until it is compared with the alternative: 22 clips at
+roughly half a minute each is about **eleven minutes of review** against twelve hours of
+unranked footage. This is the argument for selling triage rather than detection — the
+product does not have to be precise, it has to be ordered. It is also why the false-alarm
+rate, not the AUC, is the number a pilot must drive down, and why we report false alarms
+per camera per day as a headline pilot metric in Section 2.5.
+
+**We cannot name a best backbone, and that is why the selection rule matters.**
+EfficientNet-B0 wins on validation (0.943 vs 0.929) and loses on test (0.909 vs 0.943).
+The intervals overlap — [0.875, 0.940] against [0.917, 0.966] — so with 290 test videos
+neither result distinguishes the two. Precisely because the difference is noise, the
+choice has to be made by a rule fixed in advance rather than by whichever number looks
+better afterwards. Ours selects on validation, which hands us the model with the *lower*
+test score. We report it that way deliberately: a 0.909 chosen honestly is worth more than
+a 0.943 chosen with hindsight, and had we quoted the 0.943 the only thing it would have
+measured is our willingness to look at the test set twice.
 
 ### 5.4 Error analysis
 
@@ -526,7 +582,7 @@ against is itself uncertain.
 
 ### 7.4 Risks and mitigations
 
-**False positives.** Our best model flags 28 of 150 normal test videos. In deployment,
+**False positives.** Our selected model flags 27 of 150 normal test videos. In deployment,
 where crime is a tiny fraction of footage, most alarms would be false even at this
 accuracy. Mitigation: a human reviews every flag, no automated consequence follows, no
 identity is attached, and false alarms per camera per day is a headline pilot metric.
@@ -551,14 +607,17 @@ drove the score. That is the honest limit: we can point at *when*, not *why*.
 ## 8. Conclusions and next steps
 
 We set out to turn an academic anomaly-detection benchmark into a triage tool for a named
-commercial user, and the core of that works. A fine-tuned ResNet-18 reaches test ROC-AUC
-0.943 (95 % CI 0.917–0.966) and catches 126 of 140 crime videos at a recall-weighted
-operating point. It clearly beats the 0.698 reached by image properties alone, which is the
-comparison that matters on a dataset where crime footage is systematically lower quality. A
-working prototype demonstrates the ranked-review workflow with privacy enforced in code.
+commercial user, and the core of that works. Our selected model — a fine-tuned
+EfficientNet-B0, chosen on validation before the test split was touched — reaches test
+ROC-AUC 0.909 (95 % CI 0.875–0.940) and catches 120 of 140 crime videos at a
+recall-weighted operating point. It clearly beats the 0.698 reached by image properties
+alone, which is the comparison that matters on a dataset where crime footage is
+systematically lower quality. A working prototype demonstrates the ranked-review workflow
+with privacy enforced in code.
 
 What the numbers do not support is equally clear. We cannot say which backbone is better:
-validation and test disagree and the intervals overlap. We cannot say whether temporal
+validation and test disagree, the intervals overlap, and ResNet-18's higher test score
+(0.943) is one we decline to headline because our selection rule is fixed on validation. We cannot say whether temporal
 modelling or weak-label learning would help, because we completed one architecture family.
 We cannot claim the system would work in a Spanish shopping centre: the training footage is
 uniformly 320×240, the largest crime class is road accidents, and the class our customers
