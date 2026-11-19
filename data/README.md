@@ -163,6 +163,18 @@ x = load_i3d("Abuse028_x264", n_segments=32)       # test video averaged into 32
 
 Teammates: unzip `features_i3d_mean.zip` from the Drive into `<data dir>/features/`.
 
+## Pipeline runs
+
+What the cluster logs reported for the full dataset (`logs/` is not committed, so the numbers are
+copied here). The report cites this table.
+
+| Step | Job | Time | Result |
+|---|---|---|---|
+| Download check | `verify_download.sh` | | Size and CRC of every file OK. 1900/1900 official videos found; 50 `Normal_Videos_event` videos skipped |
+| Frames | `extract_frames.slurm`, 8 CPU tasks | 4:26 to 6:35 min per task | 1900 videos, 0 failed. 17 GB of frames |
+| ResNet-18 features | `extract_features.slurm`, 4 GPU tasks, at most 2 at a time | 3:20 to 6:21 min per task | 1900 files |
+| I3D download | `download_i3d.slurm` | 5:23 min | SHA-256 OK. 1900/1900 videos, raw and crop-averaged. 9.3 GB raw, 495 MB averaged, 426 MB zipped (`features_i3d_mean.zip`) |
+
 ## Licence and citation
 
 UCF-Crime is released for **research use**. Check the terms on the project page before using it
