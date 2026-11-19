@@ -35,3 +35,5 @@ logs/*
 # --- model weights ---
 results/checkpoints/*.pt
 results/checkpoints/*.pth
+# Exception: the app's model (16 MB), so the prototype runs from a fresh clone.
+!results/checkpoints/cnn_efficientnet_b0_binary.pt

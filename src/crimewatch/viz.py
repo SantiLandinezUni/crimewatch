@@ -331,7 +331,7 @@ def plot_class_counts(table: pd.DataFrame, columns: Sequence[str], labels: Seque
 
 def plot_values_by_group(df: pd.DataFrame, group_col: str, value_col: str, order: Sequence[str] | None = None,
                          log_x: bool = False, ref_line: float | None = None, ref_label: str | None = None,
-                         title: str = "Values by group", xlabel: str = "Value", ylabel: str = "Group",
+                         point_label: str = "One event", title: str = "Values by group", xlabel: str = "Value", ylabel: str = "Group",
                          name: str = "values_by_group",
                          out_dir: Path | None = None) -> tuple[plt.Figure, Path]:
     """One dot per row, one line per group, with the group median as a black tick.
@@ -345,6 +345,7 @@ def plot_values_by_group(df: pd.DataFrame, group_col: str, value_col: str, order
         order: order of the groups top to bottom (default: sorted by median, largest first).
         log_x: use a log scale on x (values spanning seconds to minutes).
         ref_line: optional vertical reference line (e.g. the 8 s segment length), with ref_label.
+        point_label: legend text for one dot (e.g. "One event" or "One video").
         title, xlabel, ylabel, name, out_dir: figure text, file name and folder.
 
     Returns:
@@ -357,7 +358,7 @@ def plot_values_by_group(df: pd.DataFrame, group_col: str, value_col: str, order
     for i, group in enumerate(order):
         values = df.loc[df[group_col] == group, value_col]
         ax.scatter(values, i + rng.uniform(-0.15, 0.15, len(values)), s=28, color=PALETTE[0],
-                   alpha=0.7, edgecolor="white", linewidth=0.6, label="One event" if i == 0 else None)
+                   alpha=0.7, edgecolor="white", linewidth=0.6, label=point_label if i == 0 else None)
         ax.plot([medians[group]] * 2, [i - 0.3, i + 0.3], color="black", linewidth=2.2,
                 label="Median" if i == 0 else None)
     if ref_line is not None:
@@ -402,4 +403,54 @@ def plot_histogram(values: Sequence[float], bins: int | Sequence[float] = 30, lo
         ax.set_xscale("log")
     ax.grid(axis="x", visible=False)
     _label(ax, title, xlabel, ylabel)
+    return fig, save_figure(fig, name, out_dir)
+
+
+def plot_embedding(points: np.ndarray, groups: Sequence[str], order: Sequence[str] | None = None,
+                   small_multiples: bool = False, title: str = "2-D map of the videos",
+                   xlabel: str = "Dimension 1", ylabel: str = "Dimension 2", name: str = "embedding",
+                   out_dir: Path | None = None) -> tuple[plt.Figure, Path]:
+    """Scatter plot of a 2-D embedding (e.g. t-SNE), one dot per video, coloured by group.
+
+    With many groups, colours become impossible to tell apart, so ``small_multiples=True`` draws one
+    small panel per group: that group in colour on top of all other points in light grey.
+
+    Args:
+        points: array of shape (n, 2).
+        groups: group of each point (e.g. "Crime" / "Normal", or the class name).
+        order: groups in display order (default: sorted).
+        small_multiples: one panel per group instead of one panel with one colour per group.
+        title, xlabel, ylabel, name, out_dir: figure text, file name and folder.
+
+    Returns:
+        (figure, saved path).
+    """
+    points, groups = np.asarray(points), np.asarray(groups)
+    order = list(order) if order is not None else sorted(set(groups))
+    if not small_multiples:
+        fig, ax = plt.subplots(figsize=(6.4, 5.6))
+        for i, group in enumerate(order):
+            mask = groups == group
+            ax.scatter(points[mask, 0], points[mask, 1], s=10, alpha=0.6, color=PALETTE[i % len(PALETTE)],
+                       linewidth=0, label=f"{group} (n={mask.sum()})")
+        ax.set_xticks([]), ax.set_yticks([])
+        _label(ax, title, xlabel, ylabel)
+        ax.legend(markerscale=2)
+        return fig, save_figure(fig, name, out_dir)
+
+    ncols = 4
+    nrows = int(np.ceil(len(order) / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(3.0 * ncols, 2.8 * nrows), squeeze=False)
+    for ax, group in zip(axes.flat, order):
+        mask = groups == group
+        ax.scatter(points[~mask, 0], points[~mask, 1], s=4, color="#DDDDDD", linewidth=0)
+        ax.scatter(points[mask, 0], points[mask, 1], s=8, color=PALETTE[0], linewidth=0)
+        ax.set_title(f"{group} (n={mask.sum()})", fontsize=10, fontweight="normal")
+        ax.set_xticks([]), ax.set_yticks([])
+    for ax in list(axes.flat)[len(order):]:
+        ax.set_visible(False)
+    fig.supxlabel(xlabel)
+    fig.supylabel(ylabel)
+    fig.suptitle(title, fontsize=13, fontweight="bold")
+    fig.tight_layout()
     return fig, save_figure(fig, name, out_dir)

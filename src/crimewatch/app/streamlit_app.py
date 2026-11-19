@@ -25,11 +25,15 @@ LIMITATIONS = f"""
 - **No identification of people.** There is no face recognition, and every frame shown is pixelated.
 - **Threshold.** Clips at or above it are flagged "Review first". With a trained model it starts at
   the threshold chosen on the validation set.
+- **Clip score.** With the Frame CNN, a clip's crime probability is the average over all its frames
+  (the aggregation that worked best on the validation set). This model averages over the whole
+  clip, so a short incident inside a long clip can get a low score; review long clips segment by
+  segment on the timeline.
 - **Training data.** UCF-Crime is mostly US CCTV and YouTube footage, which may not look like a
   Spanish shopping centre.
 - **Clips up to {pipeline.format_time(pipeline.MAX_CLIP_SECONDS)}** each.
-- **{DEMO_LABEL}:** with the DummyScorer, the scores are random.
 """
+DEMO_LIMITATION = f"- **{DEMO_LABEL}:** with the DummyScorer, the scores are random.\n"  # only for the demo model
 
 PRIVACY_NOTE = ("Privacy: each clip is processed in a temporary folder that is deleted right after scoring. Only "
                 "the scores and the blurred frames stay in memory, for this browser session only.")
@@ -52,12 +56,12 @@ def sidebar() -> tuple[str, float]:
     """Model selector, threshold slider and the limitations box. Returns (model name, threshold)."""
     with st.sidebar:
         st.header("Settings")
-        model = st.selectbox("Model", pipeline.available_models())
+        model = st.selectbox("Model", pipeline.available_models(), format_func=pipeline.model_label)
         threshold = st.slider("Review threshold", 0.0, 1.0, pipeline.default_threshold(model), 0.01,
                               key=f"threshold_{model}",
                               help="Clips with a crime probability at or above this value are flagged 'Review first'.")
         with st.expander("How to read this / limitations", expanded=True):
-            st.markdown(LIMITATIONS)
+            st.markdown(LIMITATIONS + (DEMO_LIMITATION if model == pipeline.DEMO_MODEL else ""))
     return model, threshold
 
 
@@ -68,8 +72,10 @@ def analyse(files, model: str) -> None:
     todo = [f for f in files if (f.name, f.size, model) not in results | errors]
     if not todo:
         return
-    backbone, device = load_backbone()
     scorer = load_scorer(model)
+    # Only feature models need the ResNet-18 backbone; the frame CNN reads the frames itself.
+    needs_features = getattr(scorer, "input_kind", "features") == "features"
+    backbone, device = load_backbone() if needs_features else (None, None)
     with st.status(f"Analysing {len(todo)} clip(s)...", expanded=True) as status:
         for f in todo:
             key = (f.name, f.size, model)
@@ -98,15 +104,14 @@ def show_ranking(clips: list[pipeline.ClipResult], threshold: float) -> None:
     n_flagged = int((table["Review first"] == pipeline.REVIEW_FLAG).sum())
     st.subheader(f"Ranking: {n_flagged} of {len(table)} clips to review first")
     st.dataframe(table, hide_index=True, width="stretch", column_config={
-        "Crime probability": st.column_config.ProgressColumn(format="%.2f", min_value=0.0, max_value=1.0)})
+        "Crime probability": st.column_config.ProgressColumn(format=pipeline.PROB_FORMAT, min_value=0.0, max_value=1.0)})
 
 
 def show_details(clips: list[pipeline.ClipResult], threshold: float) -> None:
     """One expander per clip, in ranked order: timeline of segment scores and 3 blurred keyframes."""
     st.subheader("Clip details")
     for rank, clip in enumerate(pipeline.sort_clips(clips), start=1):
-        flag = f"{pipeline.REVIEW_FLAG} · " if clip.video_score >= threshold else ""
-        with st.expander(f"{rank}. {clip.name}: {flag}crime probability {clip.video_score:.2f}", expanded=rank == 1):
+        with st.expander(pipeline.clip_header(rank, clip, threshold), expanded=rank == 1):
             fig = pipeline.timeline_figure(clip, threshold)
             st.pyplot(fig, clear_figure=True, alt=f"Crime probability of each 8-second segment of {clip.name}")
             pipeline.plt.close(fig)
@@ -125,8 +130,13 @@ def main() -> None:
     st.title("CrimeWatch: which clips to review first")
     st.caption("Decision support for shopping-centre security operators. A person always reviews the clip.")
     if model == pipeline.DEMO_MODEL:
-        st.error(f"**{DEMO_LABEL}.** No trained model is plugged in yet: the scores below are random (but smooth) "
-                 "and mean nothing. They only show how the dashboard works.", icon="⚠️")
+        st.error(f"**{DEMO_LABEL}.** This is the stand-in model, not the trained one: the scores below are random "
+                 "(but smooth) and mean nothing. They only show how the dashboard works. Pick "
+                 f"\"{pipeline.model_label(pipeline.CNN_MODEL)}\" in the sidebar for real scores.", icon="⚠️")
+    elif problem := pipeline.model_problem(model):
+        st.error(f"**{pipeline.model_label(model)} cannot run on this computer yet.** {problem} Meanwhile, "
+                 f"pick \"{pipeline.DEMO_MODEL}\" in the sidebar to see how the dashboard works.")
+        return
 
     if missing := pipeline.missing_tools():
         st.error(f"{' and '.join(missing)} not found. Start the app from the activated env: "
@@ -144,7 +154,7 @@ def main() -> None:
     forget_removed(keys)
     try:
         analyse(files, model)
-    except KeyError as err:  # a model with results but no loader yet
+    except (KeyError, pipeline.ModelNotReadyError) as err:  # no loader yet, or files missing
         st.error(str(err))
         return
     for key in keys:
