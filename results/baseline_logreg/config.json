@@ -1,0 +1,26 @@
+{
+  "model": "StandardScaler + LogisticRegression (lbfgs, L2, max_iter 2000)",
+  "features": "frozen ResNet-18 ImageNet (IMAGENET1K_V1), 512-d, mean over 16-frame segments",
+  "C": 0.001,
+  "aggregation": "mean",
+  "c_grid": [
+    0.001,
+    0.01,
+    0.1,
+    1.0
+  ],
+  "aggregations": [
+    "mean",
+    "max",
+    "top3_mean"
+  ],
+  "sample_weight": "1 / segments per video, then classes rescaled to equal total weight",
+  "selection": "best video-level AUC on validation",
+  "seed": 42,
+  "max_videos": null,
+  "n_videos": {
+    "train": 1368,
+    "val": 242,
+    "test": 290
+  }
+}
