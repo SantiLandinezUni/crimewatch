@@ -1,0 +1,16 @@
+{
+  "model_name": "cnn_lstm",
+  "encoder": "transformer",
+  "hidden": 128,
+  "k": 3,
+  "dropout": 0.3,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "batch_size": 16,
+  "epochs": 30,
+  "patience": 5,
+  "grad_clip": 1.0,
+  "max_len": null,
+  "max_videos": null,
+  "seed": 42
+}
