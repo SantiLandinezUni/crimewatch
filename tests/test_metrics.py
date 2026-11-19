@@ -175,3 +175,15 @@ def test_build_comparison_table(tmp_path):
     assert (a["roc_auc"], a["auc_ci_low"], a["auc_ci_high"], a["val_auc"]) == (0.8, 0.7, 0.9, 0.82)
     assert pd.isna(table.iloc[1]["auc_ci_low"])
     assert (tmp_path / "comparison_table.csv").exists()
+
+
+def test_float32_scores_round_trip_through_csv(tmp_path):
+    """A float32 score equal to the threshold must still read back as >= threshold from predictions.csv."""
+    scores = np.array([0.22517770528793335, 0.9, 0.1], dtype=np.float32)
+    threshold = float(scores[0])                         # e.g. chosen by choose_threshold on these scores
+    df = pd.DataFrame({"video_id": ["a", "b", "c"], "split": "val", "label": [1, 1, 0],
+                       "class_name": ["Abuse", "Abuse", "Normal"], "score": scores,
+                       "pred": (scores >= threshold).astype(int)})
+    folder = M.save_results("f32", df, {"threshold": threshold}, {}, results_dir=tmp_path)
+    back = pd.read_csv(folder / "predictions.csv")
+    assert ((back["score"] >= threshold).astype(int) == back["pred"]).all()

@@ -303,6 +303,12 @@ def save_results(model_name: str, predictions: pd.DataFrame, metrics: Mapping[st
         ValueError: on missing columns, unknown split names, or `pred` that disagrees with the threshold.
     """
     _check_columns(predictions, PREDICTION_COLUMNS, "predictions")
+    # float32 scores (PyTorch) are written to CSV with ~7 digits, while the threshold keeps all of them,
+    # so a video scoring exactly the threshold would read back as below it. float64 round-trips exactly.
+    predictions = predictions.assign(score=predictions["score"].astype(np.float64))
+    if segment_scores is not None:
+        _check_columns(segment_scores, SEGMENT_COLUMNS, "segment_scores")
+        segment_scores = segment_scores.assign(score=segment_scores["score"].astype(np.float64))
     unknown = set(predictions["split"]) - {"train", "val", "test"}
     if unknown:
         raise ValueError(f"predictions has unknown split values {sorted(unknown)}")
@@ -310,10 +316,8 @@ def save_results(model_name: str, predictions: pd.DataFrame, metrics: Mapping[st
         expected = (predictions["score"].to_numpy(dtype=float) >= float(metrics["threshold"])).astype(int)
         if not np.array_equal(expected, predictions["pred"].to_numpy(dtype=int)):
             raise ValueError("predictions['pred'] is not (score >= metrics['threshold']) for every row")
-    if segment_scores is not None:
-        _check_columns(segment_scores, SEGMENT_COLUMNS, "segment_scores")
 
-    folder = Path(results_dir or config.RESULTS_DIR) / model_name
+    folder =Path(results_dir or config.RESULTS_DIR) / model_name
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "metrics.json").write_text(json.dumps(_to_jsonable(metrics), indent=2) + "\n")
     (folder / "config.json").write_text(json.dumps(_to_jsonable(hyperparams), indent=2) + "\n")
