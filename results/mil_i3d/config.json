@@ -1,0 +1,24 @@
+{
+  "features": "i3d",
+  "model_name": "mil_i3d",
+  "n_segments": 32,
+  "batch_size": 30,
+  "lr": 0.001,
+  "epochs": 100,
+  "patience": 15,
+  "dropout": 0.6,
+  "lambda_smooth": 8e-05,
+  "lambda_sparse": 8e-05,
+  "max_videos": null,
+  "seed": 42,
+  "optimizer": "Adagrad",
+  "loss": "MIL ranking (hinge) + smoothness + sparsity",
+  "architecture": "2048-512-32-1, ReLU, dropout 0.6, sigmoid",
+  "video_score": "max over segments",
+  "selection": "epoch with best validation video AUC",
+  "n_videos": {
+    "train": 1368,
+    "val": 242,
+    "test": 290
+  }
+}
