@@ -59,7 +59,7 @@ def test_fit_predict_and_tables(fake_data):
     assert (seg_df["end_sec"] - seg_df["start_sec"] == 8.0).all()
 
 
-def test_final_evaluation_picks_threshold_on_val_and_saves(fake_data, monkeypatch):
+def test_final_evaluation_picks_threshold_on_val_and_saves(fake_data, tmp_path, monkeypatch):
     """With a stand-in for Fede's metrics module: threshold comes from VAL, metrics from TEST."""
     feats_dir, splits = fake_data
     cfg = tt.TrainConfig(hidden=8, epochs=1, batch_size=4)
@@ -82,6 +82,8 @@ def test_final_evaluation_picks_threshold_on_val_and_saves(fake_data, monkeypatc
     fake = types.SimpleNamespace(choose_threshold=choose_threshold, evaluate_binary=evaluate_binary,
                                  bootstrap_auc_ci=lambda y, s, n, seed: (0.9, 1.0), save_results=save_results)
     install_fake_metrics(monkeypatch, fake)
+    # frame_auc is tested on its own below; point metadata at a missing file so this test never reads real data.
+    monkeypatch.setattr(tt.config, "METADATA_PATH", tmp_path / "no_metadata.csv")
 
     tt.final_evaluation(model, cfg, loaders, CPU)
     assert seen["threshold_n"] == 3 and seen["eval_n"] == 3
