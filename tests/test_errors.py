@@ -32,7 +32,8 @@ def test_load_model_results_and_info(tmp_path, preds):
     assert list(results) == ["model_a", "model_b"]
     assert (results["model_a"]["split"] == "test").all() and len(results["model_a"]) == 4
     info = errors.load_model_info("model_a", tmp_path)
-    assert info == {"val_auc": 0.8, "threshold": 0.5, "threshold_rule": None, "aggregation": "max"}
+    assert info == {"val_auc": 0.8, "frame_auc": None, "threshold": 0.5, "threshold_rule": None,
+                    "aggregation": "max"}
 
 
 def test_outcomes_and_counts(preds):
@@ -71,3 +72,14 @@ def test_top_segment_in_crime():
     assert set(out.index) == {"c1", "c2"}  # the normal video has no event, so it is left out
     assert out.loc["c1", "in_crime"] and not out.loc["c2", "in_crime"]
     assert out.loc["c2", "top_start_sec"] == 0
+
+
+def test_frame_false_alarm_rate():
+    seg = pd.DataFrame({"video_id": ["n1", "n1", "n2", "c1"], "start_sec": [0, 8, 0, 0],
+                        "end_sec": [8, 16, 4, 8], "score": [0.9, 0.1, 0.6, 0.99]})
+    # n1: 16 frames flagged out of 32; n2: 8 of 8; the crime video c1 is ignored -> 24 / 40
+    assert errors.frame_false_alarm_rate(seg, ["n1", "n2"]) == pytest.approx(24 / 40)
+    assert errors.frame_false_alarm_rate(seg, ["n1"], threshold=0.95) == 0.0
+    with pytest.raises(ValueError):
+        errors.frame_false_alarm_rate(seg, ["missing"])
+    assert errors.SULTANI_2018["frame_auc_with_constraints"] == 0.7541
