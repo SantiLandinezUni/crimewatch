@@ -111,9 +111,11 @@ Per-class test F1, best to worst: RoadAccidents 0.47, Stealing 0.38, Arson 0.25,
 Explosion 0.24, Assault 0.20, Arrest 0.18, Fighting 0.17, Burglary 0.13, Shooting 0.08,
 Robbery 0.05, and **Abuse, Shoplifting and Vandalism at 0.00**.
 
-**Shoplifting: recall 0.000 on 21 test videos.** Precision 0.000, F1 0.000. The model
-never once identifies the class our target customer cares about most. It has 29 training
-videos, the shortest events in the dataset, and the noisiest labels (Section 3.4).
+**Shoplifting in the 14-class model: recall 0.000 on 21 test videos**, precision and F1
+also zero. Read this against the binary model, which flags **76.2 %** of those same videos
+as crime: we detect shoplifting adequately and cannot *name* it. The 14-class failure has
+29 training videos, the shortest events in the dataset and the noisiest labels behind it
+(Section 3.4).
 
 ## Conclusions
 
@@ -154,9 +156,11 @@ videos, the shortest events in the dataset, and the noisiest labels (Section 3.4
    worth about 1.2 validation AUC points over a frozen backbone within the CNN, and the
    frozen-feature baseline above suggests even that is marginal. Our augmentation set
    changed validation AUC by 0.0001. We report both rather than dropping the ablations.
-7. **The 14-class task does not work, and it fails worst where it matters.** Macro-F1 0.209
-   with three classes at zero, Shoplifting among them. Any product claim about identifying
-   *what kind* of crime is occurring is unsupported by our results.
+7. **The 14-class task does not work.** Macro-F1 0.209 with Shoplifting, Abuse and
+   Vandalism at zero, against 0.367 on validation — our clearest overfitting signal. This
+   is a limit on naming crimes, not on detecting them: the binary model still flags 60-100 %
+   of every crime class. Any product claim about identifying *what kind* of crime is
+   occurring is unsupported; the triage claim is unaffected.
 8. **Supervision moved the result; architecture did not.** MIL is the only model whose loss
    never assumes a frame label — it ranks segments inside a bag — and it is the only model
    that improved localisation, by 2.5 points of frame AUC over the next best. Read beside

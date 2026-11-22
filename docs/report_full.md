@@ -56,9 +56,11 @@ MIL, land between 0.897 and 0.943 with overlapping confidence intervals. Only MI
 the tie, and only on *localisation* (frame-level AUC 0.807 against 0.775–0.791) — the one
 model not supervised on frame labels.
 
-The sharpest limitation is specific: in the 14-class model **Shoplifting recall is 0.000
-across 21 test videos**. The crime a shopping centre most wants caught is the one we never
-catch.
+The sharpest limitation is a boundary on what we can claim. The binary model we ship
+flags **76 % of Shoplifting videos** as crime, in line with the 60–100 % it achieves across
+the other classes. The 14-class model, asked to name *which* crime, scores **F1 = 0.000 on
+Shoplifting** and macro-F1 0.209 overall. So CrimeWatch surfaces the right clip and cannot
+label what is in it, and we make no product claim about crime type.
 
 ---
 
@@ -586,14 +588,21 @@ makes the pattern explicit, because it reports recall per class on the same test
 | Abuse | 2 | 0.000 | 0.00 |
 | Vandalism | 5 | 0.000 | 0.00 |
 
-**The class we built the product for is the class the model cannot see.** Shoplifting:
-zero of 21 test videos identified, precision zero, F1 zero. Section 2 pitches CrimeWatch at
-shopping-centre security, where shoplifting is the daily problem and explosions are not.
-Three facts from Section 3 explain it and none of them are fixable by training longer: it
-has 29 training videos, its events are the shortest in the dataset, and its labels are the
-noisiest. A shoplifting event is a hand moving an object into a bag — a few hundred pixels
-of a 320×240 frame, over two or three seconds, among normal shopping behaviour that looks
-identical until the moment it isn't.
+**Two models, two different answers, and they must not be confused.** The table above is
+the **14-class** model, asked which crime a video contains. The **binary** model we
+actually ship is asked only whether a video contains a crime, and on that question it
+flags **76.2 % of the 21 Shoplifting test videos** — mid-range among the classes, which
+run from 60.0 % (Arrest, Robbery) to 100 % (Arson, Stealing, Vandalism, Abuse, Assault).
+
+So the honest statement is narrow: **we detect shoplifting adequately and cannot name it.**
+Section 2 pitches CrimeWatch at shopping-centre security, where shoplifting is the daily
+problem, and the triage product only ever needed the binary answer. What fails is the
+extension. Three facts from Section 3 explain why, none fixable by training longer:
+Shoplifting has 29 training videos, the shortest events in the dataset, and the noisiest
+labels. A shoplifting event is a hand moving an object into a bag — a few hundred pixels of
+a 320×240 frame, over two or three seconds, among normal shopping behaviour that looks
+identical until the moment it isn't. Telling that apart from Stealing or Burglary, with
+five test videos each, is a harder problem than noticing that something happened.
 
 What the model does see is **large, bright, whole-frame motion**: road accidents and
 stealing, where something physically large changes across most of the frame. What it misses
@@ -779,7 +788,7 @@ frame labels — is the only one that improved localisation, to frame AUC 0.807.
 
 What the numbers do not support: we cannot name a best model, since validation and test
 disagree and the intervals overlap; we cannot claim to identify *which* crime occurs
-(macro-F1 0.209, three classes at zero); we cannot claim shoplifting detection at all; we
+(macro-F1 0.209, three classes at zero); we cannot claim to name a crime type, though the binary model does flag 76 % of shoplifting videos; we
 cannot attribute MIL's gain to supervision alone, since it also changed features; and the
 model that localises best is one our prototype cannot run. We make no claim about theft
 reduction.
