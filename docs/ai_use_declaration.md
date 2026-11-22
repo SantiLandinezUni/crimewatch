@@ -1,7 +1,7 @@
 # Declaration of AI-assistant use — template
 
 Owner: Hamza to assemble · **Everyone fills in their own row and paragraph** ·
-Draft v1, 12 Nov 2026
+Draft v2, 22 Nov 2026 — Hamza's row complete, five to go
 
 This becomes section 10 of the report, about 0.25 pages. Fill it in at the 22 Nov
 review, when the work is done and we can describe it accurately.
@@ -38,7 +38,7 @@ table below records what each of us used an assistant for.
 | Massimo Vitale | *[e.g. dataset classes, CNN training loop]* | *[e.g. verified shapes and labels, checked no test videos in train]* |
 | Sofia Paparo | *[e.g. CNN-LSTM and 3D CNN implementations]* | *[e.g. overfit test on tiny data, checked loss decreases]* |
 | Carla Palmes | *[e.g. face-blur utility, plotting style, EDA, error analysis]* | *[e.g. tested blurring on synthetic images, read every figure against the data]* |
-| Hamza Almadi | Report structure, business case research, Responsible AI section, slides outline, Q&A preparation | Opened and checked every cited source; computed dataset statistics from `metadata.csv`; dropped claims that could not be sourced |
+| Hamza Almadi | Claude (chat) to draft and then cut sections 1, 2, 7, 8, 9 and 10 to the page budget; to research the market and competitor figures; to check EU AI Act, GDPR and LOPDGDD article numbers against the official texts; to generate the results chart and build the slide deck with `pptxgenjs`; and to cross-check every number in my sections against `results/*/metrics.json` and `comparison_table.csv` | Opened and read every cited source myself, and dropped the "95 % after 22 minutes" statistic when it could not be traced. Took all model numbers from `results/` rather than from the assistant. Reviewed its output and corrected two substantive errors it introduced: reporting the model with the best *test* score rather than the one selected on validation, and conflating the binary model's 76 % recall on Shoplifting videos with the 14-class model's F1 of 0.000 on the same class |
 
 ---
 
