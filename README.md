@@ -350,14 +350,49 @@ the app is blurred first (`crimewatch.privacy`).
 pytest -q
 ```
 
-**Full pipeline.** TODO: the pipeline has not been built yet. The planned order is:
+**Full pipeline.** Seeds are fixed (`set_seed(42)`); the validation set is 15% of the official training
+videos, stratified by class, and the test split is used only for the final evaluation.
 
-1. Download the data (`data/README.md`).
-2. Build the splits (`crimewatch.splits`), extract frames (`crimewatch.frames`) and features (`crimewatch.features`).
-3. Run the notebooks in order, `01_eda` to `06_error_analysis`, restarting the kernel and running all cells.
+1. **Data.** Download UCF-Crime (`data/README.md`), then build the splits:
+   `python -m crimewatch.splits` writes `data/splits/{train,val,test}.csv`.
+2. **Frames and features** (on the cluster, steps 7–8 of "Running on the IE cluster"):
+   - **Frames** (2 fps, 224x224) + `metadata.csv`: `scripts/extract_frames.slurm`, then
+     `scripts/merge_metadata.slurm` (`crimewatch.frames`). The frame CNNs train on them, and every
+     model's frame-level AUC needs `metadata.csv`.
+   - **ResNet-18 features** (frozen ImageNet ResNet-18, 512 numbers per frame) in `features/resnet18/`:
+     `python -m crimewatch.features --download-weights` once on the login node, then
+     `scripts/extract_features.slurm`. Used by the baseline and the CNN-LSTM.
+   - **I3D features** (RTFM's I3D features of UCF-Crime, see References): `scripts/download_i3d.slurm`
+     downloads them to `features/i3d/` and writes the crop-averaged copy `features/i3d_mean/`, which is
+     what MIL reads.
+3. **Train.** One command per model. Every other hyperparameter is the script's default, and the values
+   actually used are saved in `results/<model_name>/config.json`.
 
-Seeds are fixed (`set_seed(42)`); the validation set is 15% of the official training videos,
-stratified by class, and the test split is used only for the final evaluation.
+   | Model | Needs | Command |
+   |---|---|---|
+   | `baseline_logreg` | ResNet-18 features | `python -m crimewatch.models.baseline` |
+   | `cnn_efficientnet_b0_binary` | frames | `python -m crimewatch.train_cnn --task binary --arch efficientnet_b0 --num-workers 8` |
+   | `cnn_resnet18_binary` | frames | `python -m crimewatch.train_cnn --task binary --arch resnet18 --num-workers 8` |
+   | `cnn_resnet18_binary_frozen` (ablation) | frames | `python -m crimewatch.train_cnn --task binary --arch resnet18 --freeze-only --no-test --num-workers 8` |
+   | `cnn_resnet18_binary_noaug` (ablation) | frames | `python -m crimewatch.train_cnn --task binary --arch resnet18 --no-augment --no-test --num-workers 8` |
+   | `cnn_efficientnet_b0_multiclass` | frames | `python -m crimewatch.train_cnn --task multiclass --arch efficientnet_b0 --num-workers 8` |
+   | `cnn_lstm` | ResNet-18 features | `python -m crimewatch.train_temporal --search` |
+   | `mil_i3d` | I3D features (`i3d_mean/`) | `python -m crimewatch.train_mil` |
+
+   - The multiclass run uses the default `--balance compare`: it trains once with class weights and once
+     with a balanced sampler, and keeps the one with the better validation macro-F1 (class weights won).
+   - `--search` tries encoder (LSTM or Transformer), hidden size (128 or 256) and top-k (1 or 3) on
+     validation and keeps the best (`results/cnn_lstm/search.csv`).
+   - `--no-test` stops the ablations after validation, so they never touch the test split.
+   - Quick laptop check: add `--max-videos 40` to any command (CNN quick runs go to `results/_dev/`).
+4. **Comparison table.** `python -m crimewatch.metrics` rebuilds `results/comparison_table.csv` from every
+   `results/*/metrics.json` and prints it.
+5. **Notebooks.** Run them in order, `01_eda` to `06_error_analysis`, restarting the kernel and running all cells.
+
+**On the IE cluster.** `scripts/train_cnn.slurm`, `train_temporal.slurm` and `train_mil.slurm` ask for one
+GPU. Replace their last line (marked `TODO`) with the command from the table, then
+`sbatch scripts/train_<name>.slurm` from the project root (step 10 above). The CNN runs used 8 DataLoader
+workers, hence `--num-workers 8`. The baseline needs no GPU.
 
 ## Run the prototype
 
@@ -432,12 +467,76 @@ save its outputs to `results/<model_name>/` (with a `threshold` key in `metrics.
 
 ## Results
 
-TODO: no model has been trained yet. The final comparison will be in `results/comparison_table.csv`
-and `results/summary.md`.
+**Protocol.** Validation is 15% of the official training videos (stratified by class, split by video,
+seed 42): 1,368 train, 242 validation and 290 test videos. Hyperparameters, epoch, aggregation and the
+decision threshold (max F1 on validation) are all chosen on validation; then each model is evaluated
+**once** on the test split, with a bootstrap 95% CI for test ROC-AUC (1,000 resamples).
+
+| Model | Input | Val AUC | Test ROC-AUC [95% CI] | PR-AUC | F1 | Recall | Frame AUC | Macro-F1 |
+|---|---|---|---|---|---|---|---|---|
+| `baseline_logreg` | ResNet-18 features | 0.922 | 0.921 [0.889, 0.950] | 0.926 | 0.853 | 0.893 | 0.784 | — |
+| `cnn_efficientnet_b0_binary` **(app)** | frames | 0.943 | 0.909 [0.875, 0.940] | 0.902 | 0.836 | 0.857 | 0.781 | — |
+| `cnn_resnet18_binary` | frames | 0.929 | 0.943 [0.917, 0.966] | 0.945 | 0.857 | 0.900 | 0.791 | — |
+| `cnn_lstm` (Transformer encoder) | ResNet-18 features | 0.912 | 0.925 [0.891, 0.955] | 0.898 | 0.856 | 0.807 | 0.780 | — |
+| `mil_i3d` | I3D features | 0.931 | 0.928 [0.896, 0.956] | 0.924 | 0.863 | 0.879 | 0.807 | — |
+| `cnn_efficientnet_b0_multiclass` (14-class) | frames | 0.939 | 0.897 [0.858, 0.931] | 0.893 | 0.791 | 0.743 | 0.775 | 0.209 |
+
+All columns except Val AUC are on the test split. F1 and recall are at the threshold chosen on validation.
+Frame AUC compares segment scores with the annotated crime times of the test videos. Source:
+`results/comparison_table.csv` (rebuild with `python -m crimewatch.metrics`); details per model in
+`results/<model_name>/`.
+
+**What this says.**
+
+- **The app runs the frame CNN EfficientNet-B0.** It has the highest validation AUC of the binary models
+  (0.943), and we chose it on validation, before looking at test. On test, ResNet-18 scores higher
+  (0.943 vs 0.909), but switching after seeing that would mean using the test split for model choice.
+- **At video level all models are statistically tied.** The 95% CIs of all six overlap (the highest lower
+  bound, 0.917, is below the lowest upper bound, 0.931), so with 290 test videos we cannot rank them.
+- **The simple baseline is as good as the deep models.** A logistic regression on frozen ResNet-18
+  features reaches test ROC-AUC 0.921 [0.889, 0.950]; no deep model beats it at video level.
+- **MIL localises best.** `mil_i3d` has the highest frame-level AUC (0.807; the others 0.775–0.791): it is
+  the best at saying *when* in the video the crime happens, which is what the app's timeline is for.
+- **`cnn_lstm` is actually a Transformer.** `cnn_lstm` is the name of the results folder; the grid search on
+  validation picked a Transformer encoder, hidden size 128, top-3 segments (`results/cnn_lstm/config.json`).
+
+**Ablations (ResNet-18, validation only).** Run with `--no-test`, so they never touched the test split.
+
+| Variant | Val AUC |
+|---|---|
+| Full fine-tuning with augmentation (`cnn_resnet18_binary`) | 0.929 |
+| Frozen backbone, only the head trained (`cnn_resnet18_binary_frozen`) | 0.917 |
+| No augmentation (`cnn_resnet18_binary_noaug`) | 0.929 |
+
+Fine-tuning the backbone helps a little; augmentation makes no difference at 3 decimals.
+
+**14-class extension** (`cnn_efficientnet_b0_multiclass`, 13 crime classes + Normal). Test **macro-F1 is
+0.209**: averaged over the 14 classes, the model mostly cannot tell the crime types apart. Accuracy
+(0.476) would hide this: Normal is 150 of the 290 test videos, so always answering "Normal" already gives
+52% accuracy, more than our model. Seven crime classes have only 2–5 test videos, and Shoplifting, the
+most relevant class for a shopping centre, has F1 0.000 on its 21 test videos. As a crime-vs-normal
+detector (crime score = 1 − P(Normal)) it is in line with the others (table above).
 
 ## Limitations
 
-TODO.
+- **Weak labels.** Labels are per video: a crime video is labelled 1 as a whole, although most of its
+  frames show normal activity before and after the event. Frame and segment models therefore train on
+  many wrong labels, which is the problem MIL is designed for.
+- **Video level vs frame level.** Test ROC-AUC is 0.897–0.943, frame-level AUC only 0.775–0.807. The
+  models find the right video more reliably than the right moment, and the moment is what an operator
+  needs.
+- **Small test set.** 290 videos (140 crime), so the CIs are wide (e.g. EfficientNet-B0 [0.875, 0.940])
+  and differences of a few points between models mean nothing.
+- **Validation and test disagree on the backbone.** EfficientNet-B0 beats ResNet-18 on validation (0.943 vs
+  0.929) and loses on test (0.909 vs 0.943): the same small-sample problem, seen from the other side.
+- **Mean aggregation on long clips.** The frame CNNs and the baseline score a video as the mean over the
+  whole clip (chosen on validation). A short incident in a long clip gets diluted and can end with a low
+  clip score; the app tells operators to check long clips on the timeline. MIL (max over segments) and
+  `cnn_lstm` (mean of the top 3 segments) aggregate differently.
+- **US footage vs a Spanish mall.** UCF-Crime is mostly US surveillance footage of streets, shops and
+  homes, with other cameras, layouts, lighting and behaviour than a Spanish shopping centre. Our numbers
+  do not transfer automatically: the model would need to be validated (and probably fine-tuned) on footage
+  from the target centre before real use.
 
 ## References
 
