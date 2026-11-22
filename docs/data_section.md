@@ -1,27 +1,27 @@
 <!--
-Draft v1, Carla, 14 Nov 2026. Branch carla/eda-video-properties.
-Report Section 3 "Data" (1.75 pages, docs/report_outline.md).
-Every number comes from notebooks/01_eda.ipynb (run on 14 Nov 2026). Figures are in results/figures/.
-Figure numbers are provisional: Hamza renumbers them when the report is assembled.
-The source and pipeline details are in Santi's draft (docs/section_data_pipeline.md, branch
-santi/report-drafts); this section only summarises them, to avoid repeating.
+Report Section 3 "Data" (Carla). Page budget 1.75 pages (docs/report_outline.md).
+Every number comes from a printed output of notebooks/01_eda.ipynb. Figures are in results/figures/.
+Figure numbers are provisional, Hamza renumbers them when the report is assembled.
+The source and pipeline details are in Santi's docs/section_data_pipeline.md; this section only
+summarises them, to avoid repeating.
 -->
 
 # 3. Data
 
 ## 3.1 Source
 
-We use **UCF-Crime** (Sultani, Chen & Shah, 2018): 1,900 untrimmed real-world surveillance videos,
-950 showing one of 13 crimes (Abuse, Arrest, Arson, Assault, Burglary, Explosion, Fighting, Road
-Accidents, Robbery, Shooting, Shoplifting, Stealing, Vandalism) and 950 normal videos, 127.5 hours in
-total. We downloaded the official release from the authors, not a third-party copy, and kept their
-official train/test split. Our counts match Table 2 of the paper exactly for every class and both
-splits. The dataset is for research use only: videos, frames and features are never committed or
-shared outside the team.
+We work with **UCF-Crime** (Sultani, Chen & Shah, 2018), a set of 1,900 untrimmed real-world
+surveillance videos (127.5 hours in total). Half of them (950) show one of 13 crimes (Abuse, Arrest,
+Arson, Assault, Burglary, Explosion, Fighting, Road Accidents, Robbery, Shooting, Shoplifting, Stealing,
+Vandalism) and the other 950 are normal. We downloaded the official release from the authors rather
+than a third-party copy, and kept their official train/test split. For every class and both splits
+our counts match Table 2 of the paper exactly. Since the dataset is for research use only, videos,
+frames and features are never committed or shared outside the team.
 
-Labels come at two levels. **Training videos only have a video-level label** ("this video contains a
-robbery"), without saying *when*. **Test crime videos also have temporal annotations**: the start and
-end frame of each crime event (156 events in 140 videos; 16 videos contain two events).
+The labels come at two levels. **Training videos only have a video-level label** ("this video contains
+a robbery"), which says nothing about *when* it happens. For the **test crime videos we also have
+temporal annotations**, meaning the start and end frame of each crime event (156 events in 140 videos,
+with 16 videos containing two events).
 
 ## 3.2 Splits and class balance
 
@@ -29,78 +29,84 @@ end frame of each crime event (156 events in 140 videos; 16 videos contain two e
 |---|---|---|---|
 | Videos | 1,368 | 242 | 290 |
 
-The official training split (our train + validation) is 50.3 % crime, the test split 48.3 %. The validation set is 15 % of the official training videos, stratified by class and split by whole
-video (seed 42); its class mix differs from training by at most 0.3 percentage points. The test set
-is used only for the final evaluation.
+In the official training split (our train + validation) 50.3 % of the videos are crimes, and in the
+test split 48.3 %. We built the validation set from 15 % of the official training videos, stratified
+by class and split by whole video (seed 42). Its class mix differs from training by at most 0.3
+percentage points. As for the test set, it is used only for the final evaluation.
 
-The **binary task is balanced** by design, which is not realistic: in a real shopping centre crime is
-a tiny fraction of footage, so most alarms would be false even for a good model. The **14-class task is
-imbalanced**: Normal has 800 training videos, crimes range from 27 (Shooting) to 145 (Robbery)
-(Figure 3.1). The **test mix differs from training**: Shooting is 1.7 % of training but 7.9 % of test,
-Robbery 9.0 % vs 1.7 % (Figure 3.2), and seven crime classes have five or fewer test videos, so
-their per-class test scores are only indicative.
+The **binary task is balanced** by design, which is not what happens in reality. In a real shopping
+centre crime is a tiny fraction of the footage, and most alarms would be false even for a good model.
+The **14-class task**, on the other hand, **is imbalanced**. Normal has 800 training videos, while the
+crimes go from 27 (Shooting) to 145 (Robbery) (Figure 3.1). We also found that the **test mix differs
+from training**. Shooting is 1.7 % of training but 7.9 % of test, and Robbery 9.0 % vs 1.7 % (Figure
+3.2). Seven crime classes have five or fewer test videos, which makes their per-class test scores
+only indicative.
 
-*Figure 3.1: `eda_train_videos_per_class.png`. Figure 3.2: `eda_class_share_train_vs_test.png`.*
+*Figure 3.1.* `eda_train_videos_per_class.png`. *Figure 3.2.* `eda_class_share_train_vs_test.png`.
 
 ## 3.3 Video properties
 
-All videos are **320×240 pixels**; 1,889 are at 30 fps (11 training videos are at 25 or 29.97 fps).
-Lengths range from 3.5 s to about 9 hours. The typical crime and normal video have the same length
-(median 70.9 s vs 72.0 s), but a few very long normal videos raise the normal mean to 355 s
-(crime: 128 s) (Figure 3.3). This matters because our models score 8-second segments: although
-videos are 50/50, **73.8 % of training segments come from normal videos**, and the 19 longest videos
-(1 % of all videos) provide 31.1 % of all segments. Training therefore needs per-video sampling, and
-with the video score defined as the maximum over segments, long normal videos have more chances to
-produce a false alarm.
+All videos are **320×240 pixels**, and 1,889 of them run at 30 fps (the other 11 training videos are
+at 25 or 29.97 fps). Lengths go from 3.5 s to about 9 hours. A typical crime video and a typical
+normal video are equally long (median 70.9 s vs 72.0 s). Still, a few very long normal videos push the
+normal mean up to 355 s, against 128 s for crime (Figure 3.3). This matters because our models score
+8-second segments. Even though the videos are 50/50, **73.8 % of the training segments come from
+normal videos**, and the 19 longest videos (1 % of all videos) provide 31.1 % of all segments.
+Training therefore needs per-video sampling. On top of that, if a model scores a video by its highest
+segment, long normal videos have more chances to produce a false alarm (we check this in Section 5.4).
 
-*Figure 3.3: `eda_video_length_by_class.png`.*
+*Figure 3.3.* `eda_video_length_by_class.png`.
 
-## 3.4 The weak-label problem: crime coverage
+## 3.4 The weak-label problem (crime coverage)
 
-Crimes are short: the median event lasts 8.0 s, and 51 % of events last at most one segment (8 s).
-Using the temporal annotations, we measured what share of each test crime video actually shows the
-crime (Figure 3.4). In the median crime video it is **14 %**; in 71 % of crime videos it is under a
-quarter. In segments, the median crime video has 2 crime segments out of 8. If every segment of a
-crime video were labelled "crime", about three labels in four would be wrong. This quantifies the
-weak-label problem and is why we use multiple-instance learning and score a video by its most
-suspicious segment. Shoplifting, the most relevant crime for our users, is among the most diluted
-classes (median coverage 10.7 %, median event 5.7 s), and has only 29 training videos.
+Crimes are short. The median event lasts 8.0 s, and 51 % of the events last at most one segment
+(8 s). With the temporal annotations we measured what share of each test crime video actually shows
+the crime (Figure 3.4). For the median crime video it is only **14 %**, and in 71 % of crime videos
+it is under a quarter. Counted in segments, the median crime video has 2 crime segments out of 8. If
+we labelled every segment of a crime video as "crime", about three labels in four would be wrong. This
+number is the weak-label problem, and it is one of the reasons we try multiple-instance learning and
+look at the most suspicious segment of each video. Shoplifting, the most relevant crime for our users,
+is among the most diluted classes (median coverage 10.7 %, median event 5.7 s) and has only 29
+training videos.
 
-*Figure 3.4: `eda_crime_coverage_hist.png` (by class: `eda_crime_coverage_by_class.png`).*
+*Figure 3.4.* `eda_crime_coverage_hist.png` (by class, `eda_crime_coverage_by_class.png`).
 
 ## 3.5 Lighting, image quality and a shortcut risk
 
 On 16 sampled frames per video we measured brightness, contrast, sharpness (variance of the
-Laplacian) and colourfulness. Crime videos are **less sharp** (median 1,236 vs 1,755) and **five times
-more often black and white** (13.2 % vs 2.6 %), mostly night-time crimes: Stealing 36 %, Arson 28 %,
-Burglary 24 % (Figure 3.5). These camera properties cannot see a crime, yet on the training split they
-separate crime from normal with **AUC 0.698 ± 0.033** (logistic regression, 5-fold cross-validation).
-A t-SNE map of the mean ResNet-18 features of each video shows the same: black-and-white videos form
-their own group, where most Arson and Stealing videos sit (Figure 3.6). Part of what any model learns
-may therefore be the camera, not the crime. We treat 0.70 AUC as a reference line our models must
-clearly beat, and check false alarms on dark and black-and-white footage in the error analysis.
+Laplacian) and colourfulness. Crime videos turned out to be **less sharp** (median 1,236 vs 1,755)
+and **five times more often black and white** (13.2 % vs 2.6 %). Most of these are night-time crimes,
+such as Stealing (36 %), Arson (28 %) and Burglary (24 %) (Figure 3.5). None of these camera
+properties can see a crime. Yet on the training split they separate crime from normal with **AUC
+0.698 ± 0.033** (logistic regression, 5-fold cross-validation). A t-SNE map of the mean ResNet-18
+features of each video tells the same story, as black-and-white videos form their own group, and most
+Arson and Stealing videos sit in it (Figure 3.6). Part of what any model learns could then be the
+camera instead of the crime. For that reason we treat 0.70 AUC as a reference line our models must
+clearly beat, and in the error analysis (Section 5.4) we check the false alarms on dark and
+black-and-white footage.
 
-*Figure 3.5: `eda_black_white_by_class.png`. Figure 3.6: `eda_tsne_colour_vs_bw.png`
-(by class: `eda_tsne_by_class.png`).*
+*Figure 3.5.* `eda_black_white_by_class.png`. *Figure 3.6.* `eda_tsne_colour_vs_bw.png` (by class,
+`eda_tsne_by_class.png`).
 
 ## 3.6 Preprocessing
 
-Frames are extracted at **2 fps** (crimes unfold over seconds, so higher rates mostly add near-identical
-frames) and resized to **224×224**, the input size of ImageNet-pretrained backbones, with ImageNet
-normalisation. Sixteen frames form one **8-second segment**, the unit every model scores; the 11 videos
-shorter than one segment are padded by repeating their last frame. Details are in the data-pipeline
-section.
+Frames are extracted at **2 fps** (crimes unfold over seconds, and higher rates mostly add
+near-identical frames) and resized to **224×224**, the input size of ImageNet-pretrained backbones,
+with ImageNet normalisation. Sixteen frames make one **8-second segment**, the unit every model
+scores. The 11 videos shorter than one segment are padded by repeating their last frame. More details
+are in the data-pipeline section.
 
 ## 3.7 Known issues
 
-- **Shortcuts**: camera type and image quality partly predict the label (Section 3.5).
-- **Small test classes**: seven crime classes have at most five test videos.
-- **Train/test shift** in the class mix, and a balanced dataset unlike real footage.
-- **Annotations**: only test videos are annotated in time; five events end 1 or 2 frames after the
-  video's last frame and are clipped.
-- **Setting**: UCF-Crime comes from many places (streets, shops, homes), not shopping centres.
-- **Privacy**: the footage shows real people. We never show raw frames; any frame shown goes through
-  `crimewatch.privacy.blur_faces`, and the figures in this section show only statistics.
+- **Shortcuts.** Camera type and image quality partly predict the label (Section 3.5).
+- **Small test classes.** Seven crime classes have at most five test videos.
+- **Train/test shift.** The class mix changes between train and test, and the dataset is balanced,
+  unlike real footage.
+- **Annotations.** Only test videos are annotated in time. Five events end 1 or 2 frames after the
+  video's last frame, and we clip them.
+- **Setting.** UCF-Crime comes from many places (streets, shops, homes), not from shopping centres.
+- **Privacy.** The footage shows real people. We never show raw frames, any frame that is shown goes
+  through `crimewatch.privacy.blur_faces`, and the figures in this section only show statistics.
 
 ## References
 
