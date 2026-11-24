@@ -61,7 +61,10 @@ bit better at finding the moment of the crime.
 **What it means for the product.** On paper MIL would be the better fit, since it points to the moment
 more often and handles long videos better. It reads I3D features, however, and we only have those
 because we downloaded them for UCF-Crime (we can't compute them yet for a new clip). That is why the
-app uses EfficientNet-B0. Whichever model is used, a person still has to check every flagged clip and
+app uses EfficientNet-B0. The app doesn't show which crime it is either. Only the 14-class model
+tries to name the crime, and although it detects crime almost as well as the binary models (ROC-AUC
+0.897), it gets the type right far less often (macro-F1 0.209, and 0 for Shoplifting). For an operator
+a wrong label would be more misleading than no label at all. Whichever model is used, a person still has to check every flagged clip and
 take the timeline as a hint of where to look, not as the exact moment.
 
 *Figure 5.x.* Recall per crime class of EfficientNet-B0 on the test set (number of test videos in
