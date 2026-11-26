@@ -227,6 +227,30 @@ def frame_level_auc(segment_scores: pd.DataFrame, events: pd.DataFrame, fps: int
     return float(roc_auc_score(frames["label"], frames["score"]))
 
 
+def top_segment_hits(segment_scores: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
+    """For each annotated crime video: does its highest-scoring segment overlap the crime?
+
+    This is the operator's question: if they open only the top clip of a flagged video, do they see
+    the crime? `chance` is the hit rate of picking one of the video's segments at random (the share
+    of its segments that overlap the crime), the number to compare `hit` with. Segment lengths
+    differ between models (8 s vs duration / 32), so compare each model with its own chance rate.
+
+    Args:
+        segment_scores: rows of segment_scores.csv (video_id, start_sec, end_sec, score).
+        events: crime events with video_id, start_sec, end_sec (crimewatch.eda.load_temporal_annotations).
+
+    Returns:
+        DataFrame indexed by video_id with columns hit (bool) and chance (float), one row per
+        annotated video that has segment scores.
+    """
+    segs = segment_scores[segment_scores["video_id"].isin(events["video_id"])].reset_index(drop=True)
+    pairs = segs.reset_index().merge(events[["video_id", "start_sec", "end_sec"]], on="video_id", suffixes=("", "_ev"))
+    pairs["overlap"] = (pairs["start_sec"] < pairs["end_sec_ev"]) & (pairs["end_sec"] > pairs["start_sec_ev"])
+    segs["overlap"] = pairs.groupby("index")["overlap"].any()          # a segment may meet either of 2 events
+    top = segs.loc[segs.groupby("video_id")["score"].idxmax()].set_index("video_id")
+    return pd.DataFrame({"hit": top["overlap"].astype(bool), "chance": segs.groupby("video_id")["overlap"].mean()})
+
+
 # ---------------------------------------------------------------- 14-class evaluation
 
 def evaluate_multiclass(y_true: Any, y_pred: Any, class_names: list[str] = config.CLASS_NAMES) -> dict[str, Any]:
