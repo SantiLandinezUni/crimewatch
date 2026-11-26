@@ -14,6 +14,7 @@ The top-level numbers in metrics.json are TEST numbers unless the key says other
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import re
@@ -226,6 +227,43 @@ def frame_level_auc(segment_scores: pd.DataFrame, events: pd.DataFrame, fps: int
     return float(roc_auc_score(frames["label"], frames["score"]))
 
 
+def top_segment_hits(segment_scores: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
+    """For each annotated crime video: does its highest-scoring segment overlap the crime?
+
+    This is the operator's question: if they open only the top clip of a flagged video, do they see
+    the crime? `chance` is the hit rate of picking one of the video's segments at random (the share
+    of its segments that overlap the crime), the number to compare `hit` with. Segment lengths
+    differ between models (8 s vs duration / 32), so compare each model with its own chance rate.
+
+    Ties: a model whose scores saturate at 1.0 can give several segments exactly the top score. Then
+    `hit` is the share of those tied segments that overlap the crime (the expected result of breaking
+    the tie at random), not whichever segment happens to come first. `margin` = top score minus the
+    second-highest; a tiny margin means "the top segment" is decided by rounding, not by the model.
+
+    Args:
+        segment_scores: rows of segment_scores.csv (video_id, start_sec, end_sec, score).
+        events: crime events with video_id, start_sec, end_sec (crimewatch.eda.load_temporal_annotations).
+
+    Returns:
+        DataFrame indexed by video_id with columns hit (float in [0, 1]; 0 or 1 without ties), chance
+        (float) and margin (float, inf for a one-segment video), one row per annotated video with scores.
+    """
+    segs = segment_scores[segment_scores["video_id"].isin(events["video_id"])].reset_index(drop=True)
+    pairs = segs.reset_index().merge(events[["video_id", "start_sec", "end_sec"]], on="video_id", suffixes=("", "_ev"))
+    pairs["overlap"] = (pairs["start_sec"] < pairs["end_sec_ev"]) & (pairs["end_sec"] > pairs["start_sec_ev"])
+    segs["overlap"] = pairs.groupby("index")["overlap"].any()          # a segment may meet either of 2 events
+    by_video = segs.groupby("video_id")
+    at_top = segs[segs["score"] == by_video["score"].transform("max")]
+
+    def margin(scores: pd.Series) -> float:
+        top_two = np.sort(scores.to_numpy())[-2:]
+        return float(top_two[-1] - top_two[0]) if len(top_two) == 2 else math.inf
+
+    return pd.DataFrame({"hit": at_top.groupby("video_id")["overlap"].mean(),
+                         "chance": by_video["overlap"].mean(),
+                         "margin": by_video["score"].agg(margin)})
+
+
 # ---------------------------------------------------------------- 14-class evaluation
 
 def evaluate_multiclass(y_true: Any, y_pred: Any, class_names: list[str] = config.CLASS_NAMES) -> dict[str, Any]:
@@ -317,7 +355,7 @@ def save_results(model_name: str, predictions: pd.DataFrame, metrics: Mapping[st
         if not np.array_equal(expected, predictions["pred"].to_numpy(dtype=int)):
             raise ValueError("predictions['pred'] is not (score >= metrics['threshold']) for every row")
 
-    folder =Path(results_dir or config.RESULTS_DIR) / model_name
+    folder = Path(results_dir or config.RESULTS_DIR) / model_name
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "metrics.json").write_text(json.dumps(_to_jsonable(metrics), indent=2) + "\n")
     (folder / "config.json").write_text(json.dumps(_to_jsonable(hyperparams), indent=2) + "\n")
@@ -352,9 +390,20 @@ def build_comparison_table(results_dir: str | Path | None = None, out_path: str 
     return table
 
 
-def main() -> None:
-    """Rebuild results/comparison_table.csv and print it."""
-    print(build_comparison_table().to_string(index=False))
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Command-line options. --help prints them and exits before anything is written."""
+    p = argparse.ArgumentParser(
+        prog="python -m crimewatch.metrics",
+        description="Rebuild results/comparison_table.csv from every results/<model>/metrics.json and print it.")
+    p.add_argument("--results-dir", type=Path, default=config.RESULTS_DIR,
+                   help="folder with one subfolder per model (default: %(default)s)")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Rebuild the comparison table and print it."""
+    args = parse_args(argv)
+    print(build_comparison_table(args.results_dir).to_string(index=False))
 
 
 if __name__ == "__main__":
