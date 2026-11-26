@@ -4,7 +4,8 @@ Ready to paste into the Google Doc. Page budget per docs/report_outline.md; targ
 allowed 10-15 pages.
 
 STATUS OF EACH SECTION
-Updated 19 Nov after the baseline, temporal and 14-class results merged to main.
+Updated 26 Nov. Massimo's sections (4.3, 4.4, 5.4) are final, from his document.
+  Carla, Fede and Sofia have not sent theirs; their sections are marked PROVISIONAL.
   1  Executive summary      REWRITTEN against all five models
   2  Problem and business   FINAL (Hamza)
   3  Data                   FINAL (Carla), lightly trimmed from docs/data_section.md
@@ -304,111 +305,182 @@ Before any network, a logistic regression on brightness, contrast, sharpness and
 colourfulness reaches **AUC 0.698 ± 0.033** on the training split under 5-fold
 cross-validation (Section 3.5). It contains no image content, so it is the floor a real
 model must clear rather than a competing method.
+### 4.3 Baseline: frozen ResNet-18 features + logistic regression *(Massimo, on Fede's model)*
 
-### 4.3 Frame-level CNN *(Massimo)*
+**Model.** The baseline (written by Fede in `models/baseline.py`) explores the result
+achieved by not training any network at all. Each frame is fed through a frozen pretrained
+ResNet-18 (He et al., 2016) initialised from the torchvision IMAGENET1K_V1 weights and
+converted to a 512-dimensional representation. The representations for each 8-second window
+(16 frames at 2 fps) are averaged and passed through a **logistic regression** (Pedregosa
+et al., 2011) with L2 regularisation and standardisation, yielding a probability of crime
+for each window. As with the deep models, all windows within a crime clip are assigned the
+label "crime" (weak labels, Section 3), and the clip's overall score aggregates its window
+scores. Each window is weighted by 1 / number of windows in the clip so long clips do not
+over-predict, and the two classes are then scaled to equal total weight.
 
-**Architecture.** An ImageNet-pretrained backbone — ResNet-18 or EfficientNet-B0
-(torchvision `IMAGENET1K_V1` weights) — with the classifier replaced by a new head with
-dropout 0.3. Pretrained weights matter here: 1,368 training videos is far too few to learn
-visual features from scratch.
+**Validation choices.** The aggregation method (mean, max or top-3 mean) and the
+regularisation strength C ∈ {0.001, 0.01, 0.1, 1} were chosen together on validation video
+AUC. The strongest regularisation, C = 0.001, and **mean** aggregation won
+(`results/baseline_logreg/config.json`). The decision threshold was set by max F1 on
+validation. The test set was used once.
 
-**Loss.** `BCEWithLogitsLoss` with `pos_weight`, which lets us price a missed crime above
-a false alarm and folds the sigmoid into the loss for numerical stability.
+**Why this is a fair baseline.** It uses the same 8-second windows, the same frames, the
+same pretrained backbone, the same metrics and the same validation-only choices as the deep
+models. The only difference is that nothing is learned beyond a linear classifier on top of
+frozen features. So any gain from the frame-level CNN (4.4) is the gain from fine-tuning,
+and any gain from the temporal and MIL models (4.5, 4.6) is the gain from modelling time or
+from using the weak labels properly.
 
-**Optimiser and schedule.** AdamW, weight decay 1e-4, batch size 32, four frames sampled
-per video per epoch. Transfer learning runs in two stages: three epochs training the head
-on a frozen backbone at learning rate 1e-3, then fine-tuning with the backbone at 1e-4
-under a cosine schedule, up to 15 epochs with early stopping on validation video-level AUC
-(patience 4). Training the head first prevents large gradients from a randomly initialised
-head damaging the pretrained features.
+**Results.** Validation AUC 0.922; test ROC-AUC 0.921 [95 % CI 0.889–0.950]; frame-level
+AUC 0.784 (`results/baseline_logreg/metrics.json`). This is a very strong baseline:
+ImageNet features are already discriminative enough to separate most crime videos from
+innocuous ones. All models are compared in Section 5.3.
 
-**Augmentation.** RandomResizedCrop, horizontal flip and ColorJitter — framing and
-left-right orientation are arbitrary in CCTV, and lighting varies through the day. **No
-vertical flips**: surveillance footage is never upside down.
+### 4.4 Frame-level CNN *(Massimo)*
 
-**From frames to a video score.** Frame probabilities are aggregated per video. Three rules
-were compared on validation, and the choice was made there, never on test:
+**Idea.** The simplest deep model for this task uses an image-recognition CNN that
+processes one frame at a time, assigns each frame a probability of coming from a crime
+video, and combines those scores into a video score. It has no motion awareness, but it is
+a useful reference point.
 
-| Aggregation | EfficientNet-B0 | ResNet-18 |
-|---|---:|---:|
-| **Mean over all frames** | **0.943** | **0.929** |
-| Top-3 mean | 0.889 | 0.900 |
-| Max | 0.880 | 0.894 |
+**Architecture.** Two ImageNet-pretrained encoders from torchvision (Deng et al., 2009),
+both with IMAGENET1K_V1 weights:
 
-**Mean** wins, which is worth pausing on, because it is the opposite of what the weak-label
-story predicts. If a crime video is only 14 % crime, the max over frames should be the
-informative statistic and the mean should be diluted by the 86 % of frames that look normal.
-That it loses by six points suggests the model is picking up a diffuse, whole-video signal —
-scene, lighting, camera — as much as the event itself, which is exactly the shortcut risk
-Section 3.5 measures. We report the aggregation we validated and flag that this result is
-evidence *for* the shortcut concern, not against it. Segment scores are also written out,
-giving the frame-level AUC and the timeline the prototype displays.
+- **ResNet-18** (He et al., 2016), identical to the baseline's backbone;
+- **EfficientNet-B0** (Tan & Le, 2019), more accurate on ImageNet with fewer parameters.
 
-**The noisy-label problem.** Every frame of a crime video inherits the label "crime", but
-the median crime video is only 14 % crime (Section 3.4), so most of those frame labels are
-wrong. Aggregation is what makes this tractable: a video can be scored correctly without
-every frame being correct. Multiple-instance learning is the principled treatment of the
-same problem and is described in Section 4.7; Section 5.3 reports what it bought us.
+Both are small enough to run entirely on a laptop CPU in the prototype. With only 1,368
+training videos we do not train a visual representation from scratch; instead we replace
+the original classifier with Dropout(0.3) → Linear(1). Frames are ImageNet-normalised
+(Section 3) and resized to 224 × 224.
 
-### 4.4 Frozen-feature baseline *(Fede)*
+**Two-stage transfer learning.**
 
-A logistic regression on **frozen** ResNet-18 ImageNet features: 512 dimensions, averaged
-over each 16-frame segment, standardised, L2-penalised, with the regularisation strength C
-chosen from {0.001, 0.01, 0.1, 1.0} and the aggregation rule chosen from the same three
-options as the CNNs — both on validation. Segments are weighted by the inverse of their
-video's segment count so that long videos do not dominate, then the two classes are
-rescaled to equal total weight.
+- *Stage 1:* only the new head trains, at learning rate 1e-3, with the backbone frozen —
+  the large gradients from a randomly initialised head would otherwise damage the
+  pretrained features. Three epochs.
+- *Stage 2:* the final block of the backbone also trains (`layer4` in ResNet-18, the last
+  two stages of EfficientNet-B0) at a 10× smaller learning rate (1e-4 against the head's
+  1e-3), with cosine decay (Loshchilov & Hutter, 2017), so the high-level features adapt
+  gradually to CCTV imagery.
 
-No convolutional weight is ever updated. This is the baseline that tells us whether
-fine-tuning was worth doing, and Section 5 shows that its answer is uncomfortable.
+**Loss, optimiser and data.**
+
+- **Loss:** binary cross-entropy on logits with `pos_weight` = normal videos ÷ crime videos
+  in the training split. The split is nearly balanced, so `pos_weight` = 0.99
+  (`config.json`); it has little effect here but is included so the loss stays correct
+  under a shifted class distribution.
+- **Optimiser:** AdamW (Loshchilov & Hutter, 2019), weight decay 1e-4, batch size 32.
+- **Frames per epoch:** four random frames per training clip.
+- **Augmentation:** colour jitter (brightness, contrast, saturation), random horizontal
+  flip, and random resized crop at 80–100 % of frame size — simulating variation in capture
+  conditions (shot type, day against night). A flipped fight is still a fight. No vertical
+  flips, which do not occur in CCTV footage.
+- **Compute:** a single GPU on the IE cluster; roughly 10 s per epoch (`history.csv`).
+
+**Early stopping.** Each validation video is scored at 16 evenly spaced frames and
+validation AUC is computed every epoch. Training stops after 15 epochs, or after 4
+consecutive epochs without improvement. The selected epoch is 4 for EfficientNet-B0 and 5
+for ResNet-18. This matters: once the final block is unfrozen, training loss falls while
+validation loss rises (Figure 4.1), which is overfitting to the training videos.
+
+**Figure 4.1** — Learning curves of the EfficientNet-B0 frame CNN.
+
+**Noisy labels and aggregation.** UCF-Crime says *whether* a training clip contains a crime,
+not *when* (Section 3). Every frame of a crime clip is therefore labelled crime, including
+frames in which nothing is happening, so the model sees a large number of wrong labels. At
+prediction time we mitigate this by aggregating across all frames of a video, with the rule
+chosen on **validation** (Table 4.1). For both backbones the mean beats top-3 mean and max:
+a single frame can look suspicious by chance, whereas a crime clip usually contains many
+mildly suspicious frames. For localisation, each 8-second window is scored by the mean of
+its 16 frames.
+
+**Table 4.1** — Validation AUC by aggregation rule, every frame of the 242 validation videos
+scored (`metrics.json → val_auc_by_aggregation`).
+
+| Backbone | Mean | Max | Top-3 mean |
+|---|---:|---:|---:|
+| ResNet-18 | **0.929** | 0.894 | 0.900 |
+| EfficientNet-B0 | **0.943** | 0.880 | 0.889 |
+
+**Ablations (validation only).** Two ResNet-18 variants were trained without touching the
+test set (full results in Section 5.3):
+
+- Removing the adaptation of the final block to CCTV has a small effect, dropping
+  validation AUC from 0.929 to 0.917 — so some benefit does come from adapting that block.
+- Removing augmentation has no observable effect (0.9291 against 0.9292).
+
+Our best hypothesis for the null augmentation result is that a new random frame is drawn
+each epoch and consecutive frames from a fixed CCTV camera already vary naturally in pose,
+lighting and appearance, so additional colour, flip and crop augmentation adds little.
+Augmentation is retained because it appears harmless and should help on cameras that differ
+more from UCF-Crime's.
+
+**Model choice and the one test evaluation.** Epoch, aggregation rule and decision threshold
+were all selected on validation; each model was then evaluated on test once.
+**EfficientNet-B0 was selected** for its better validation AUC (0.943 against 0.929), and it
+is the model the prototype ships. On test it reaches ROC-AUC 0.909 [95 % CI 0.875–0.940],
+recall 0.857 and a false-alarm rate of 0.180 at the validation threshold. ResNet-18 reaches
+0.943 [0.917–0.966] (`metrics.json`).
+
+ResNet-18 therefore performs better on test, and we did not switch. Using test performance
+to select a model would turn the test set into a second validation set and produce an
+optimistic figure. The two CNNs' confidence intervals overlap each other and the baseline's
+(0.921 [0.889–0.950]), and with 290 test videos the test set cannot distinguish the three
+models. Fine-tuning improves validation performance (0.943 and 0.929 against the baseline's
+0.922), but we cannot demonstrate a trustworthy improvement on test.
+
+**Limitations.** Frame-based models do not capture motion. Crimes that are actions over time
+— robbery, shoplifting, an arrest — can look like normal behaviour in any single frame.
+Localisation is markedly weaker than detection (video AUC 0.909 against frame AUC 0.781 for
+EfficientNet-B0): the model is better at telling whether a video is suspicious than at
+telling when.
 
 ### 4.5 Temporal model *(Sofia)*
+
+> **[PROVISIONAL — Sofia has not sent her section. Drafted from `config.json` and
+> `results/cnn_lstm/search.csv`; she must verify or replace it.]**
 
 A sequence model over the cached per-segment features, so that order is available to the
 classifier rather than discarded by averaging. Two encoders were implemented — an LSTM and
 a Transformer encoder — and eight configurations (hidden size 128 or 256, k = 1 or 3, both
-encoders) were compared on validation. The **Transformer encoder at hidden 128, k = 3**
-won with validation AUC 0.9119, narrowly ahead of the best LSTM at 0.9108; the full search
-is in `results/cnn_lstm/search.csv`. Trained with dropout 0.3, AdamW, gradient clipping at
-1.0 and early stopping on validation AUC with patience 5.
+encoders) were compared on validation. The **Transformer encoder at hidden 128, k = 3** won
+with validation AUC 0.9119, narrowly ahead of the best LSTM at 0.9108; the full search is in
+`results/cnn_lstm/search.csv`. Trained with dropout 0.3, AdamW, gradient clipping at 1.0 and
+early stopping on validation AUC with patience 5.
 
-> **A naming inconsistency to fix before submission.** The results directory is called
-> `cnn_lstm` but contains the Transformer (`config.json` records `encoder: transformer`).
-> The folder name predates the architecture search. Either the directory is renamed or
-> this report and the repository contradict each other.
+> **Naming to fix before submission.** The results directory is called `cnn_lstm` but
+> contains the Transformer (`config.json` records `encoder: transformer`). Either rename the
+> directory or this report and the repository contradict each other.
 
-### 4.6 14-class task *(Massimo)*
+### 4.6 Weak-label multiple-instance learning *(Fede)*
 
-The same EfficientNet-B0 backbone with a 14-way head, covering the 13 crime classes plus
-Normal. Class imbalance was addressed two ways — class weights in the loss, and a weighted
-sampler — and **class weights won on validation macro-F1** (0.397 against 0.376), so that
-is the configuration reported. Scored by macro-F1 so that the 2-video Abuse class counts
-as much as the 150-video Normal class.
+> **[PROVISIONAL — Fede has not sent his section. Drafted from
+> `results/mil_i3d/config.json`; he must verify or replace it.]**
 
-### 4.7 Weak-label multiple-instance learning *(Fede)*
+Every other model here treats the weak labels as noise to be averaged out. MIL treats them
+as the actual supervision signal, which is why we kept it in scope: it is the only method we
+specified that attacks the labels rather than the architecture.
 
-Every other model in this report treats the weak labels as noise to be averaged out. MIL
-treats them as the actual supervision signal, which is why we kept it in scope: it is the
-only method we specified that attacks the labels rather than the architecture.
-
-Following Sultani, Chen and Shah (CVPR 2018), each video is a **bag of 32 temporal
-segments** and only the bag carries a label. The scorer is an MLP (2048 → 512 → 32 → 1,
-ReLU, dropout 0.6, sigmoid) over public I3D features, trained with a **ranking hinge loss**
-that pushes the highest-scoring segment of a crime bag above the highest-scoring segment of
-a normal bag, plus temporal-smoothness and sparsity terms (λ = 8 × 10⁻⁵ each) encoding the
-priors that anomaly scores vary slowly and that few segments are anomalous. Adagrad,
-learning rate 10⁻³, batch 30 bags, 100 epochs with patience 15; the reported model is the
-epoch with the best **validation** video AUC (epoch 58). Video score is the max over
-segments, which is what the ranking loss optimises.
+Following Sultani, Chen and Shah (2018), each video is a **bag of 32 temporal segments** and
+only the bag carries a label. The scorer is an MLP (2048 → 512 → 32 → 1, ReLU, dropout 0.6,
+sigmoid) over public I3D features, trained with a **ranking hinge loss** that pushes the
+highest-scoring segment of a crime bag above the highest-scoring segment of a normal bag,
+plus temporal-smoothness and sparsity terms (λ = 8 × 10⁻⁵ each), encoding the priors that
+anomaly scores vary slowly and that few segments are anomalous. Adagrad, learning rate
+10⁻³, batch 30 bags, 100 epochs with patience 15; the reported model is the epoch with the
+best **validation** video AUC (epoch 58). Video score is the max over segments, which is
+what the ranking loss optimises.
 
 The loss never sees a frame label, so nothing about where the crime is has to be assumed —
-which is precisely why Section 5.3 finds this is the only model that improves localisation.
-
----
-
+which is why Section 5.3 finds this is the only model that improves localisation.
 ## 5. Experiments and results
 
-### 5.1 Comparison
+### 5.3 Comparison table *(Fede)*
+
+> **[Fede owns 5.1 Validation strategy and 5.2 Metrics — not yet sent. The table and
+> commentary below are assembled from `results/comparison_table.csv` and each model's
+> `metrics.json`; Fede must confirm.]**
 
 | Model | Val AUC | Test ROC-AUC [95 % CI] | PR-AUC | F1 | Recall | Precision | False alarm rate | Frame AUC |
 |---|---|---|---|---|---|---|---|---|
@@ -443,7 +515,7 @@ For contrast, `cnn_lstm` at its own validation-chosen threshold (0.676) gives 11
 11 / 139 — twenty fewer true positives, but **seventeen fewer false alarms**. Section 5.3
 returns to why that trade matters more than the AUC column.
 
-### 5.2 Ablations (validation only, ResNet-18)
+### 5.3b Ablations (validation only, ResNet-18)
 
 | Variant | Val AUC | Difference |
 |---|---|---|
@@ -454,7 +526,7 @@ returns to why that trade matters more than the AUC column.
 Fine-tuning the backbone is worth about 1.2 AUC points. **Our augmentation set made no
 measurable difference** — 0.0001 — which we report rather than dropping the ablation.
 
-### 5.3 Reading the results
+### 5.3c Reading the results
 
 **The models clear the shortcut floor.** Image properties alone reach 0.698; every model
 we trained clears it by at least nineteen points. That gap is the evidence the networks
@@ -563,7 +635,79 @@ test score. We report it that way deliberately: a 0.909 chosen honestly is worth
 a 0.943 chosen with hindsight, and had we quoted the 0.943 the only thing it would have
 measured is our willingness to look at the test set twice.
 
-### 5.4 Error analysis
+### 5.4 Extension: 14-class classification *(Massimo)*
+
+**Setup.**
+
+- **Model:** the same model as the binary task — EfficientNet-B0 (selected on validation for
+  the binary task), same two-stage regime and optimiser, with 14 outputs (Normal plus 13
+  crime classes) and cross-entropy loss.
+- **Class imbalance:** severe. Normal is about 50 % of the videos; the smallest crime classes
+  have 23 to 25 training videos. Two standard remedies were compared on validation — class
+  weights in the loss, and a sampler drawing each class equally. Using both would
+  over-correct.
+- **Early stopping:** on validation macro-F1, the unweighted mean of per-class F1, which
+  gives every class equal importance.
+- **Video prediction:** the class with the highest average probability across all frames.
+
+Class weights won on validation (best epoch, 16 frames per video: val macro-F1 0.376 → 0.397;
+`metrics.json → val_macro_f1_by_balance`). That is the only configuration run on test, once.
+
+**Results.** Test macro-F1 is **0.209** (`metrics.json`). Accuracy is 0.476 — and we do not
+present it as a result, because 150 of the 290 test videos are Normal, so a model that always
+predicted Normal would score 0.517, better than ours. Table 5.4 gives the per-class figures.
+Most crime classes have very few test videos: 2 to 9 for eight of them (Abuse 2, Assault 3),
+with 23 at most. Each class's F1 is therefore sensitive to a single video.
+
+**Table 5.4** — 14-class test results per class (EfficientNet-B0, class weights), sorted by
+number of test videos (`metrics.json → per_class`).
+
+| Class | Test videos | Recall | F1 |
+|---|---:|---:|---:|
+| Normal | 150 | 0.73 | 0.78 |
+| RoadAccidents | 23 | 0.57 | 0.47 |
+| Shooting | 23 | 0.04 | 0.08 |
+| Explosion | 21 | 0.14 | 0.24 |
+| **Shoplifting** | **21** | **0.00** | **0.00** |
+| Burglary | 13 | 0.15 | 0.13 |
+| Arson | 9 | 0.33 | 0.25 |
+| Arrest | 5 | 0.20 | 0.18 |
+| Fighting | 5 | 0.20 | 0.17 |
+| Robbery | 5 | 0.20 | 0.05 |
+| Stealing | 5 | 0.60 | 0.38 |
+| Vandalism | 5 | 0.00 | 0.00 |
+| Assault | 3 | 0.33 | 0.20 |
+| Abuse | 2 | 0.00 | 0.00 |
+| **Macro-F1** | | | **0.209** |
+
+**Which classes are confused, and why.** The model usually recognises that something is
+wrong, but not what: only 19 of the 140 test crime videos are classified as Normal, and most
+errors confuse one crime with another (`class_predictions.csv`).
+
+- **Shoplifting → Robbery** is the clearest case, and the one that matters most to our
+  client: **15 of the 21 Shoplifting videos are predicted as Robbery**. Both happen inside
+  shops, at counters, with people handling goods. The difference — taking something quietly
+  against taking it with a threat — is an action over time, which a single frame cannot show.
+- **Normal → RoadAccidents (11) and Robbery (9):** street scenes with traffic and shop
+  interiors also appear in normal footage.
+
+Collapsed back to a crime/normal score of 1 − P(Normal), the 14-class model still reaches
+test ROC-AUC 0.897 [0.858–0.931], close to the binary EfficientNet-B0's 0.909. So the
+extension does not cost us detection; it simply fails to name the crime. The prototype ships
+the binary model.
+
+**Validation–test discrepancy.** Macro-F1 falls from 0.367 on validation, scoring all frames
+(`metrics.json → val_macro_f1`), to 0.209 on test. Part of this is a class-distribution
+difference between the splits: Shooting has 4 validation videos against 23 test videos, and
+the model identifies only 1 of those 23. The rest is estimation noise from the small number
+of videos per class. Naming the specific crime is a stretch of this task and is not solved by
+a frame-level model; a temporal model, more videos per class, or a two-stage design — detect
+first, then classify only the detected segments — would be the logical follow-up.
+
+### 5.5 Error analysis *(Carla)*
+
+> **[PROVISIONAL — Carla has not sent her section. Written from her merged figures and the
+> 14-class per-class metrics; she must verify or replace it.]**
 
 *Figures: `err_recall_by_class.png`, `err_timeline_caught.png`, `err_timeline_missed.png`,
 `err_timeline_false_alarm.png`, `cnn_efficientnet_b0_binary_recall_per_class.png`,
@@ -810,7 +954,7 @@ across GitHub identities. Each member confirms their own row before submission.*
 
 | Member | What they built | Main files |
 |---|---|---|
-| **Santiago Landínez** | Repo skeleton and conventions, data pipeline, cluster jobs (including runs for teammates), I3D features, Streamlit prototype | `frames.py`, `app/`, `scripts/` |
+| **Santiago Landínez** *(coordinator)* | Planned the project and split the work; set up the repository, package structure, conda environment, `CLAUDE.md`, CI and README. Downloaded and verified the 103 GB UCF-Crime archive on the IE cluster; built the data pipeline (frame extraction at 2 fps, ResNet-18 feature cache, public I3D features) as SLURM jobs; ran the cluster training jobs for the team (baseline, frame CNNs, 14-class, MIL). Built the Streamlit prototype — ranking, timeline, face pixelation — and the demo clips. Ran the final reproducibility check and wrote the data-pipeline and prototype sections | `frames.py`, `features.py`, `app/`, `scripts/` |
 | **Carla Palmes** | Face blurring, shared plot style, the full EDA and the shortcut check, the Data section, error analysis across all models | `privacy.py`, `eda.py`, notebooks 01 & 06 |
 | **Massimo Vitale** | PyTorch datasets, the frame-level CNN with two-stage fine-tuning and aggregation, two ablations, the 14-class task | `datasets.py`, `train_cnn.py` |
 | **Federico Mendez** | The evaluation module every result passes through, stratified splits with leakage checks, the frozen-feature baseline, weak-label MIL | `metrics.py`, `splits.py`, `models/mil.py` |
@@ -839,9 +983,9 @@ attention, dropped after we failed to trace it to its source.
 
 | Member | Used an assistant for | Verified how |
 |---|---|---|
-| Santiago Landínez | | |
+| Santiago Landínez | Claude to plan the project and split the work, review teammates' code and plans, debug cluster (SLURM) and git commands, and edit the wording of his report sections; Claude Code to write and test parts of the pipeline, the app, and the reproducibility and timing checks | All code read, tested (283 automated tests) and run by him; every reported number comes from our own runs |
 | Carla Palmes | | |
-| Massimo Vitale | | |
+| Massimo Vitale | Claude Code in VS Code, to help write and test `datasets.py`, `models/cnn.py`, `train_cnn.py` and `notebooks/03_cnn_frames.ipynb` | Reviewed every change, ran the tests, and checked every number against the files in `results/`. Final training runs were done on the IE cluster |
 | Federico Mendez | | |
 | Sofia Paparo | | |
 | Hamza Almadi | | |
@@ -852,6 +996,16 @@ for, and how they checked the output.*
 ---
 
 ## References
+
+- Deng, J., Dong, W., Socher, R., Li, L.-J., Li, K., & Fei-Fei, L. (2009). ImageNet: A
+  large-scale hierarchical image database. *CVPR*.
+- Loshchilov, I., & Hutter, F. (2017). SGDR: Stochastic gradient descent with warm restarts.
+  *ICLR*.
+- Loshchilov, I., & Hutter, F. (2019). Decoupled weight decay regularization. *ICLR*.
+- Paszke, A., et al. (2019). PyTorch: An imperative style, high-performance deep learning
+  library. *NeurIPS*.
+- Pedregosa, F., et al. (2011). Scikit-learn: Machine learning in Python. *JMLR*, 12,
+  2825–2830.
 
 - Sultani, W., Chen, C., & Shah, M. (2018). Real-world Anomaly Detection in Surveillance Videos. *CVPR*.
 - Donald, C., Donald, F., & Thatcher, A. (2015). Work exposure and vigilance decrements in closed circuit television surveillance. *Applied Ergonomics*, 47, 220–228.
