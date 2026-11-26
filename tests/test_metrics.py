@@ -211,5 +211,16 @@ def test_top_segment_hits():
                            "start_sec": [8.0, 9.0, 25.0], "end_sec": [15.9, 12.0, 30.0]})
     h = M.top_segment_hits(segs, events)
     assert h.index.tolist() == ["Abuse028_x264", "Arson011_x264"]
-    assert h["hit"].tolist() == [True, False]
+    assert h["hit"].tolist() == [1.0, 0.0]
     assert h["chance"].tolist() == [0.25, 0.5]                    # Arson: segments 1 and 3 meet an event
+    assert h["margin"].tolist() == pytest.approx([0.7, 0.6])
+
+
+def test_top_segment_hits_splits_exact_ties():
+    # Saturated scores: segments 0 and 1 tie at 1.0, only segment 1 overlaps the crime -> expected hit 0.5,
+    # not "whichever tied segment comes first" (which would be segment 0, a miss).
+    segs = segments("Abuse028_x264", [1.0, 1.0, 0.2])
+    events = pd.DataFrame({"video_id": ["Abuse028_x264"], "start_sec": [8.0], "end_sec": [15.9]})
+    h = M.top_segment_hits(segs, events)
+    assert h.loc["Abuse028_x264", "hit"] == 0.5
+    assert h.loc["Abuse028_x264", "margin"] == 0.0

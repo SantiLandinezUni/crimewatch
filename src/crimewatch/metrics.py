@@ -235,20 +235,33 @@ def top_segment_hits(segment_scores: pd.DataFrame, events: pd.DataFrame) -> pd.D
     of its segments that overlap the crime), the number to compare `hit` with. Segment lengths
     differ between models (8 s vs duration / 32), so compare each model with its own chance rate.
 
+    Ties: a model whose scores saturate at 1.0 can give several segments exactly the top score. Then
+    `hit` is the share of those tied segments that overlap the crime (the expected result of breaking
+    the tie at random), not whichever segment happens to come first. `margin` = top score minus the
+    second-highest; a tiny margin means "the top segment" is decided by rounding, not by the model.
+
     Args:
         segment_scores: rows of segment_scores.csv (video_id, start_sec, end_sec, score).
         events: crime events with video_id, start_sec, end_sec (crimewatch.eda.load_temporal_annotations).
 
     Returns:
-        DataFrame indexed by video_id with columns hit (bool) and chance (float), one row per
-        annotated video that has segment scores.
+        DataFrame indexed by video_id with columns hit (float in [0, 1]; 0 or 1 without ties), chance
+        (float) and margin (float, inf for a one-segment video), one row per annotated video with scores.
     """
     segs = segment_scores[segment_scores["video_id"].isin(events["video_id"])].reset_index(drop=True)
     pairs = segs.reset_index().merge(events[["video_id", "start_sec", "end_sec"]], on="video_id", suffixes=("", "_ev"))
     pairs["overlap"] = (pairs["start_sec"] < pairs["end_sec_ev"]) & (pairs["end_sec"] > pairs["start_sec_ev"])
     segs["overlap"] = pairs.groupby("index")["overlap"].any()          # a segment may meet either of 2 events
-    top = segs.loc[segs.groupby("video_id")["score"].idxmax()].set_index("video_id")
-    return pd.DataFrame({"hit": top["overlap"].astype(bool), "chance": segs.groupby("video_id")["overlap"].mean()})
+    by_video = segs.groupby("video_id")
+    at_top = segs[segs["score"] == by_video["score"].transform("max")]
+
+    def margin(scores: pd.Series) -> float:
+        top_two = np.sort(scores.to_numpy())[-2:]
+        return float(top_two[-1] - top_two[0]) if len(top_two) == 2 else math.inf
+
+    return pd.DataFrame({"hit": at_top.groupby("video_id")["overlap"].mean(),
+                         "chance": by_video["overlap"].mean(),
+                         "margin": by_video["score"].agg(margin)})
 
 
 # ---------------------------------------------------------------- 14-class evaluation
