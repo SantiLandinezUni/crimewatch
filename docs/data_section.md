@@ -67,7 +67,7 @@ we labelled every segment of a crime video as "crime", about three labels in fou
 number is the weak-label problem, and it is one of the reasons we try multiple-instance learning and
 look at the most suspicious segment of each video. Shoplifting, the most relevant crime for our users,
 is among the most diluted classes (median coverage 10.7 %, median event 5.7 s) and has only 29
-training videos.
+videos in the official training split.
 
 *Figure 3.4.* `eda_crime_coverage_hist.png` (by class, `eda_crime_coverage_by_class.png`).
 
