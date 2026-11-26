@@ -28,10 +28,10 @@ percentage points. As for the test set, it is used only for the final evaluation
 
 The **binary task is balanced** by design, which is not what happens in reality. In a real shopping
 centre crime is a tiny fraction of the footage, and most alarms would be false even for a good model.
-The **14-class task**, on the other hand, **is imbalanced**. Normal has 800 training videos, while the
-crimes go from 27 (Shooting) to 145 (Robbery) (Figure 3.1). We also found that the **test mix differs
+The **14-class task**, on the other hand, **is imbalanced**. Normal has 800 videos in the official training split, while
+the crimes go from 27 (Shooting) to 145 (Robbery) (Figure 3.1). We also found that the **test mix differs
 from training**. Shooting is 1.7 % of training but 7.9 % of test, and Robbery 9.0 % vs 1.7 % (Figure
-3.2). Seven crime classes have five or fewer test videos, which makes their per-class test scores
+3.2). Seven crime classes have five or fewer test videos. For those, the per-class test scores are
 only indicative.
 
 *Figure 3.1.* `eda_train_videos_per_class.png`. *Figure 3.2.* `eda_class_share_train_vs_test.png`.
@@ -44,7 +44,7 @@ normal video are equally long (median 70.9 s vs 72.0 s). Still, a few very long 
 normal mean up to 355 s, against 128 s for crime (Figure 3.3). This matters because our models score
 8-second segments. Even though the videos are 50/50, **73.8 % of the training segments come from
 normal videos**, and the 19 longest videos (1 % of all videos) provide 31.1 % of all segments.
-Training therefore needs per-video sampling. On top of that, if a model scores a video by its highest
+Training therefore needs per-video sampling (all our models give each video the same weight). On top of that, if a model scores a video by its highest
 segment, long normal videos have more chances to produce a false alarm (we check this in Section 5.4).
 
 *Figure 3.3.* `eda_video_length_by_class.png`.
@@ -97,7 +97,11 @@ are in the project README.
 - **Annotations.** Only test videos are annotated in time. Five events end 1 or 2 frames after the
   video's last frame, and we clip them.
 - **Setting.** UCF-Crime comes from many places (streets, shops, homes), not from shopping centres.
-- **Privacy.** The footage shows real people. We never show raw frames, any frame that is shown goes
+- **Many different cameras.** The videos come from many cameras, each with its own angle, distance,
+  lighting and quality, and the dataset doesn't say which camera each video comes from. This makes the
+  same crime look very different from one video to another, and it is part of why the models can learn
+  the camera instead of the action (Section 3.5).
+- **Privacy.** The footage shows real people. We never show raw frames. Any frame that is shown goes
   through `crimewatch.privacy.blur_faces`, and the figures in this section only show statistics.
 
 ## References

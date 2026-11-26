@@ -7,7 +7,7 @@ check whether the other five models make the same mistakes.
 
 **Overall.** EfficientNet-B0 catches 120 of the 140 test crimes, misses 20 and raises 27 false alarms
 on the 150 normal videos. For an operator, about 1 in 5 normal clips would still end up in the review
-queue. Not every model balances this in the same way. The CNN-LSTM raises the fewest false alarms (11)
+queue. Not every model balances this in the same way. The temporal model (CNN-LSTM) raises the fewest false alarms (11)
 but misses 27 crimes, whereas ResNet-18 catches the most (126) and pays for it with 28 false alarms.
 
 **Which crimes are missed.** If we only count the classes with enough test videos, Shoplifting (16 of
@@ -55,12 +55,12 @@ bit better at finding the moment of the crime.
 **What it means for the product.** On paper MIL would be the better fit, since it points to the moment
 more often and handles long videos better. It reads I3D features, however, and we only have those
 because we downloaded them for UCF-Crime (we can't compute them yet for a new clip). That is why the
-app uses EfficientNet-B0. The app doesn't show which crime it is either. Only the 14-class model
-tries to name the crime, and although it detects crime almost as well as the binary models (ROC-AUC
-0.897), it gets the type right far less often (macro-F1 0.209, and 0 for Shoplifting, where 15 of its 21 test videos
-were labelled Robbery). For an operator
-a wrong label would be more misleading than no label at all. Whichever model is used, a person still has to check every flagged clip and
-take the timeline as a hint of where to look, not as the exact moment.
+app uses EfficientNet-B0. The app doesn't show which crime it is either. Only the 14-class model tries
+to name the crime, and although it detects crime almost as well as the binary models (ROC-AUC 0.897),
+it gets the type right far less often (macro-F1 0.209, and 0 for Shoplifting, where 15 of its 21 test
+videos were labelled Robbery). For an operator a wrong label would be more misleading than no label at
+all. Whichever model is used, a person still has to check every flagged clip and take the timeline as a
+hint of where to look, not as the exact moment.
 
 *Figure 5.1.* Recall per crime class of EfficientNet-B0 on the test set (number of test videos in
 brackets). File `results/figures/err_recall_by_class.png`.
