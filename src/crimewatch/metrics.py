@@ -14,6 +14,7 @@ The top-level numbers in metrics.json are TEST numbers unless the key says other
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import re
@@ -317,7 +318,7 @@ def save_results(model_name: str, predictions: pd.DataFrame, metrics: Mapping[st
         if not np.array_equal(expected, predictions["pred"].to_numpy(dtype=int)):
             raise ValueError("predictions['pred'] is not (score >= metrics['threshold']) for every row")
 
-    folder =Path(results_dir or config.RESULTS_DIR) / model_name
+    folder = Path(results_dir or config.RESULTS_DIR) / model_name
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "metrics.json").write_text(json.dumps(_to_jsonable(metrics), indent=2) + "\n")
     (folder / "config.json").write_text(json.dumps(_to_jsonable(hyperparams), indent=2) + "\n")
@@ -352,9 +353,20 @@ def build_comparison_table(results_dir: str | Path | None = None, out_path: str 
     return table
 
 
-def main() -> None:
-    """Rebuild results/comparison_table.csv and print it."""
-    print(build_comparison_table().to_string(index=False))
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Command-line options. --help prints them and exits before anything is written."""
+    p = argparse.ArgumentParser(
+        prog="python -m crimewatch.metrics",
+        description="Rebuild results/comparison_table.csv from every results/<model>/metrics.json and print it.")
+    p.add_argument("--results-dir", type=Path, default=config.RESULTS_DIR,
+                   help="folder with one subfolder per model (default: %(default)s)")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Rebuild the comparison table and print it."""
+    args = parse_args(argv)
+    print(build_comparison_table(args.results_dir).to_string(index=False))
 
 
 if __name__ == "__main__":

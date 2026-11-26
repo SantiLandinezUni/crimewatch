@@ -89,3 +89,16 @@ def test_written_csvs_load_with_datasets_reader(ann_dir, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SPLITS_DIR", tmp_path)
     for name in sp.SPLIT_NAMES:
         assert set(load_split(name)["split"]) == {name}
+
+
+def test_help_prints_usage_and_writes_nothing(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        sp.main(["--help", "--out-dir", str(tmp_path)])
+    assert exit_info.value.code == 0
+    assert "usage: python -m crimewatch.splits" in capsys.readouterr().out
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_writes_to_out_dir(ann_dir, tmp_path):
+    sp.main(["--annotations-dir", str(ann_dir), "--out-dir", str(tmp_path / "out")])
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["test.csv", "train.csv", "val.csv"]

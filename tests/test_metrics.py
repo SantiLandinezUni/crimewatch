@@ -187,3 +187,17 @@ def test_float32_scores_round_trip_through_csv(tmp_path):
     folder = M.save_results("f32", df, {"threshold": threshold}, {}, results_dir=tmp_path)
     back = pd.read_csv(folder / "predictions.csv")
     assert ((back["score"] >= threshold).astype(int) == back["pred"]).all()
+
+
+def test_help_prints_usage_and_writes_nothing(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        M.main(["--help", "--results-dir", str(tmp_path)])
+    assert exit_info.value.code == 0
+    assert "usage: python -m crimewatch.metrics" in capsys.readouterr().out
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_rebuilds_table_in_results_dir(tmp_path):
+    M.save_results("toy", fake_predictions(), {"roc_auc": 0.8, "threshold": 0.5}, {}, results_dir=tmp_path)
+    M.main(["--results-dir", str(tmp_path)])
+    assert pd.read_csv(tmp_path / "comparison_table.csv")["model_name"].tolist() == ["toy"]
