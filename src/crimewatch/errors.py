@@ -17,6 +17,15 @@ from crimewatch import config
 
 OUTCOMES = ["crime caught", "crime missed", "false alarm", "normal correct"]
 
+# Published results of Sultani, Chen & Shah (2018), "Real-world Anomaly Detection in Surveillance Videos",
+# CVPR, arXiv:1801.04264. Table 3: frame-level AUC on the test videos; Table 4: false alarm rate on the
+# normal test videos "at 50% threshold". Their method is MIL with a ranking loss on C3D features.
+SULTANI_2018 = {
+    "frame_auc_with_constraints": 0.7541,     # Table 3, "Proposed w constraints" (their final method)
+    "frame_auc_without_constraints": 0.7444,  # Table 3, "Proposed w/o constraints"
+    "false_alarm_rate_at_0.5": 0.019,         # Table 4, "Proposed"
+}
+
 
 def load_model_results(results_dir: str | Path = config.RESULTS_DIR, split: str = "test") -> dict[str, pd.DataFrame]:
     """Load predictions.csv of every model in results/ that has rows for `split`.
@@ -46,11 +55,12 @@ def load_model_info(model_name: str, results_dir: str | Path = config.RESULTS_DI
         results_dir: folder with one subfolder per model.
 
     Returns:
-        Dict with val_auc, threshold, threshold_rule and aggregation, read from its metrics.json
-        (None when the model did not save it). All of them were chosen or measured on validation.
+        Dict with val_auc, frame_auc (test), threshold, threshold_rule and aggregation, read from its
+        metrics.json (None when the model did not save it). The threshold and the aggregation were
+        chosen on validation.
     """
     metrics = json.loads((Path(results_dir) / model_name / "metrics.json").read_text())
-    return {key: metrics.get(key) for key in ["val_auc", "threshold", "threshold_rule", "aggregation"]}
+    return {key: metrics.get(key) for key in ["val_auc", "frame_auc", "threshold", "threshold_rule", "aggregation"]}
 
 
 def add_outcome(predictions: pd.DataFrame) -> pd.DataFrame:
@@ -163,3 +173,28 @@ def top_segment_in_crime(segment_scores: pd.DataFrame, events: pd.DataFrame) -> 
         rows[video_id] = {"top_start_sec": row["start_sec"], "top_end_sec": row["end_sec"],
                           "top_score": row["score"], "in_crime": bool(overlap)}
     return pd.DataFrame(rows).T.astype({"in_crime": bool})
+
+
+def frame_false_alarm_rate(segment_scores: pd.DataFrame, normal_ids: list[str], threshold: float = 0.5,
+                           fps: int = config.FPS) -> float:
+    """Share of the frames of normal videos whose score is at or above `threshold`.
+
+    This follows Table 4 of Sultani et al. (2018), "false alarm rate ... at 50% threshold" on the normal
+    test videos. The paper does not define it further; counting frames (each frame gets its segment's
+    score, as in crimewatch.metrics.frame_level_auc) is our reading of it.
+
+    Args:
+        segment_scores: rows of segment_scores.csv (video_id, start_sec, end_sec, score).
+        normal_ids: the normal videos to use (e.g. the normal test videos).
+        threshold: score from which a frame counts as an alarm.
+        fps: frames per second the segments were cut at.
+
+    Returns:
+        The share of frames of the normal videos flagged as anomalous.
+    """
+    seg = segment_scores[segment_scores["video_id"].isin(normal_ids)]
+    if seg.empty:
+        raise ValueError("no segments of the given normal videos")
+    n_frames = np.rint((seg["end_sec"] - seg["start_sec"]) * fps).astype(int)
+    flagged = (seg["score"].astype(float) >= threshold).astype(int)
+    return float((n_frames * flagged).sum() / n_frames.sum())

@@ -205,7 +205,7 @@ def blur_faces(image: np.ndarray, method: Method = "pixelate", margin: float = 0
 
 
 def blur_video_frames(frames: Iterable[np.ndarray], **kwargs) -> list[np.ndarray]:
-    """Apply blur_faces to every frame of a clip (for the app). The detector is loaded once and reused.
+    """Apply blur_faces to every frame of a clip. The detector is loaded once and reused.
 
     Args:
         frames: iterable of uint8 frames, e.g. the output of a frame loader.
