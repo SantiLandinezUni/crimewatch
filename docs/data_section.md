@@ -1,11 +1,3 @@
-<!--
-Report Section 3 "Data" (Carla). Page budget 1.75 pages (docs/report_outline.md).
-Every number comes from a printed output of notebooks/01_eda.ipynb. Figures are in results/figures/.
-Figure numbers are provisional, Hamza renumbers them when the report is assembled.
-The source and pipeline details are in Santi's docs/section_data_pipeline.md; this section only
-summarises them, to avoid repeating.
--->
-
 # 3. Data
 
 ## 3.1 Source
@@ -94,7 +86,7 @@ Frames are extracted at **2 fps** (crimes unfold over seconds, and higher rates 
 near-identical frames) and resized to **224×224**, the input size of ImageNet-pretrained backbones,
 with ImageNet normalisation. Sixteen frames make one **8-second segment**, the unit every model
 scores. The 11 videos shorter than one segment are padded by repeating their last frame. More details
-are in the data-pipeline section.
+are in the project README.
 
 ## 3.7 Known issues
 

@@ -1,9 +1,3 @@
-<!--
-Report Section 5.4, Error analysis (Carla). Every number comes from a printed output of
-notebooks/06_error_analysis.ipynb (test split, thresholds and the main model chosen on validation).
-Figures are in results/figures/.
--->
-
 ### 5.4 Error analysis
 
 In this part we look at where the models go wrong on the test set. Because all the thresholds were fixed
@@ -17,7 +11,7 @@ queue. Not every model balances this in the same way. The CNN-LSTM raises the fe
 but misses 27 crimes, whereas ResNet-18 catches the most (126) and pays for it with 28 false alarms.
 
 **Which crimes are missed.** If we only count the classes with enough test videos, Shoplifting (16 of
-21 caught) and RoadAccidents (18 of 23) are the ones missed most often (Figure 5.x). In the EDA these
+21 caught) and RoadAccidents (18 of 23) are the ones missed most often (Figure 5.1). In the EDA these
 two already had the shortest crimes (median 5.7 s and 3.0 s). Arrest and Robbery look even worse (3 of
 5). With five videos per class, though, one video more or less moves the recall by 20 points, which is
 too much to trust. Shoplifting is the case we worry about most, because it is the main one in a
@@ -44,7 +38,7 @@ segment would get 32.1 %. MIL is the best at this (48.6 %), which we expected be
 model trained to find the most suspicious part of each video. Something we found interesting is that
 the top segment lands inside the crime even more often in the missed crimes (45.0 %). In other words,
 the model often reacts at the right moment, and that reaction gets lost once all the segments are
-averaged into one video score. Two examples are in Figure 5.y. In a caught Explosion video the score
+averaged into one video score. Two examples are in Figure 5.2. In a caught Explosion video the score
 stays close to 1 from start to end, not only during the explosion. The missed Shoplifting video is the
 opposite (the score stays close to 0 even during the 4 seconds of the crime).
 
@@ -68,9 +62,9 @@ were labelled Robbery). For an operator
 a wrong label would be more misleading than no label at all. Whichever model is used, a person still has to check every flagged clip and
 take the timeline as a hint of where to look, not as the exact moment.
 
-*Figure 5.x.* Recall per crime class of EfficientNet-B0 on the test set (number of test videos in
+*Figure 5.1.* Recall per crime class of EfficientNet-B0 on the test set (number of test videos in
 brackets). File `results/figures/err_recall_by_class.png`.
 
-*Figure 5.y.* Segment scores over time for the caught crime with the highest score (Explosion004) and
+*Figure 5.2.* Segment scores over time for the caught crime with the highest score (Explosion004) and
 the missed crime with the lowest score (Shoplifting033). The shaded area is the annotated crime. Files
 `results/figures/err_timeline_caught.png` and `results/figures/err_timeline_missed.png`.
