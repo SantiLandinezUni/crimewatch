@@ -555,6 +555,12 @@ detector (crime score = 1 − P(Normal)) it is in line with the others (table ab
 - Viola, P., & Jones, M. (2001). Rapid Object Detection using a Boosted Cascade of Simple Features.
   *CVPR*. OpenCV's bundled Haar cascade (`haarcascade_frontalface_default.xml`), the fallback face
   detector in `crimewatch.privacy` when the YuNet model cannot be loaded.
+- Wu, W., Peng, H., & Yu, S. (2023). YuNet: A Tiny Millisecond-level Face Detector. *Machine
+  Intelligence Research*, 20(5), 656-665. ONNX model from the OpenCV Model Zoo (MIT licence), bundled in
+  `src/crimewatch/assets/` and used by `crimewatch.privacy` to find the faces it blurs.
+- Okabe, M., & Ito, K. (2008). Color Universal Design. The colour-blind-safe palette of `crimewatch.viz`.
+- van der Maaten, L., & Hinton, G. (2008). Visualizing Data using t-SNE. *Journal of Machine Learning
+  Research*, 9, 2579-2605. Used in the EDA (`notebooks/01_eda.ipynb`).
 - Tian, Y., Pang, G., Chen, Y., Singh, R., Verjans, J. W., & Carneiro, G. (2021). Weakly-supervised Video
   Anomaly Detection with Robust Temporal Feature Magnitude Learning. *ICCV*. Their 10-crop I3D features
   of UCF-Crime, downloaded from a third-party copy
