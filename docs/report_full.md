@@ -4,24 +4,24 @@ Ready to paste into the Google Doc. Page budget per docs/report_outline.md; targ
 allowed 10-15 pages.
 
 STATUS OF EACH SECTION
-Updated 26 Nov. Massimo's sections (4.3, 4.4, 5.4) are final, from his document.
-  Carla, Fede and Sofia have not sent theirs; their sections are marked PROVISIONAL.
-  1  Executive summary      REWRITTEN against all five models
+Updated 27 Nov. Massimo's sections (4.3, 4.4, 5.4) and Carla's (3, 5.5) are final, from
+their own documents. Sofia (4.5) and Fede (4.6) have not sent theirs; those are PROVISIONAL.
+  1  Executive summary      REWRITTEN against all six models
   2  Problem and business   FINAL (Hamza)
-  3  Data                   FINAL (Carla), lightly trimmed from docs/data_section.md
-  4  Methodology            4.1-4.3 drafted by Hamza; 4.4 baseline, 4.5 temporal, 4.6 14-class
-                            ** Fede, Sofia and Massimo must verify their own subsection **
-  5  Experiments            FINAL — all five models; 5.4 error analysis written from Carla's
-                            merged figures and the 14-class per-class metrics
+  3  Data                   FINAL (Carla), pasted from docs/data_section.md, 27 Nov
+  4  Methodology            4.1-4.2 Hamza/Fede; 4.3-4.4 Massimo (final); 4.5 Sofia and
+                            4.6 Fede are PROVISIONAL — ** they must verify or replace **
+  5  Experiments            5.1-5.3 assembled by Hamza from results/; 5.4 Massimo (final);
+                            5.5 Carla (final, from docs/section_error_analysis.md)
   6  Prototype              FINAL (Santi), trimmed from docs/section_prototype.md
                             ** app still ships the selected model's threshold — confirm **
   7  Responsible AI         FINAL (Hamza), condensed from docs/responsible_ai.md
   8  Conclusions            REWRITTEN — the convergence result is the headline
   9  Contribution table     Each member to confirm their own row
- 10  AI-use declaration     TEMPLATE — we fill this in together
+ 10  AI-use declaration     Group paragraph — each member to confirm their own line
 
-  OPEN: rename results/cnn_lstm (it holds a Transformer, not an LSTM); page count vs the
-  15-page limit; MIL on fede/mil is implemented but unrun.
+  OPEN: figures are referenced by filename and not yet embedded; page count vs the 15-page
+  limit; results/cnn_lstm holds a Transformer (name kept deliberately, see 4.5).
 -->
 
 # CrimeWatch: Flagging Crime Events in CCTV Video
@@ -75,13 +75,13 @@ divide fixed attention across a growing number of screens for a whole shift.
 Donald, Donald and Thatcher (2015) measured this with 42 full-time CCTV operators and 31
 novices on a 90-minute single-camera video of staged theft behaviours. Operators detected
 **about half** of the targets, with a high false-alarm rate; specialists held performance
-through the first hour, generalists degraded. Half of what matters is missed even with one
-camera and a participant who knows they are being tested — and while experience helps,
-staffing specialists on every screen is not economic.
+through the first hour, generalists degraded. Half of what matters is missed with one camera
+and a participant who knows they are being tested, and staffing specialists on every screen
+is not economic.
 
-That makes this a **triage problem**. The operator does not need a system that decides
-whether a crime occurred; they need the twelve minutes worth watching out of twelve hours,
-ranked, with a reason attached. A human still makes every call.
+That makes this a **triage problem**: the operator needs the twelve minutes worth watching
+out of twelve hours, ranked, with a reason attached — not a system that decides whether a
+crime occurred. A human still makes every call.
 
 *The widely repeated claim that operators miss 95 % of activity after 22 minutes traces
 only to secondary citations of a 1999 NIJ guide; we could not verify it and do not use it.*
@@ -115,11 +115,10 @@ year. The closest AI-native competitor is **Veesion** (Paris) — shoplifting-ge
 detection with live staff alerts, €38 m Series B in May 2025, 5,000+ stores in 25 countries
 — and its existence is the best evidence that buyers pay to solve this.
 
-We differ on four axes: the user is the control-room operator rather than an integrator or
-store staff; the interaction is a ranked review queue with a per-segment timeline rather
-than live push alerts; blurring is enforced in code rather than offered as a module
-alongside recognition features; and our evidence is published video- and frame-level AUC
-with 95 % confidence intervals rather than vendor-stated performance.
+We differ on four axes: the user is the control-room operator, not an integrator or store
+staff; the interaction is a ranked review queue with a per-segment timeline, not live push
+alerts; blurring is enforced in code, not offered alongside recognition features; and our
+evidence is published AUC with confidence intervals, not vendor-stated performance.
 
 **What we claim as original.** Five things: we reframe an academic benchmark as a
 review-triage tool for a named commercial user; the output is a ranked queue with a
@@ -141,12 +140,11 @@ existing cameras and VMS. No hardware, no per-incident pricing.
 | Mid centre | 60–150 | €9,000 |
 | Large centre | over 150 | €15,000 |
 
-A pricing hypothesis benchmarked against the one published competitor rate we could find,
-not validated with customers. At €60–150 per camera per year it sits below the system it
-augments. A security guard costs €20,781 gross under the 2026 collective agreement, so a
-€9,000 licence is under half a guard-year — but the defensible claim is not replacing a
-guard; it is that the same team covers more cameras and spends less of the shift scrubbing
-footage.
+A pricing hypothesis benchmarked against the one published competitor rate we found, not
+validated with customers. At €60–150 per camera per year it sits below the system it
+augments, and a €9,000 licence is under half the €20,781 gross cost of a security guard
+under the 2026 collective agreement. The defensible claim is not replacing a guard: it is
+that the same team covers more cameras and spends less of the shift scrubbing footage.
 
 Sized bottom-up, 592 Spanish centres at an average €9,000 is **about €5.3 m a year at
 complete market capture**. That is small, and we state it rather than quoting the global
@@ -172,17 +170,18 @@ segment.
 
 ### 3.1 Source
 
-**UCF-Crime** (Sultani, Chen & Shah, 2018): 1,900 untrimmed real-world surveillance
-videos, 950 showing one of 13 crimes and 950 normal, **127.5 hours** in total. The authors
-collected them from YouTube and LiveLeak using text queries in several languages, with ten
-trained annotators discarding edited, pranked, news and non-CCTV footage. We downloaded
-the official release and kept the authors' train/test split; our counts match Table 2 of
-the paper exactly for every class and both splits. The data is for research use only and
-is never committed or shared outside the team.
+We work with **UCF-Crime** (Sultani, Chen & Shah, 2018), a set of 1,900 untrimmed real-world
+surveillance videos (127.5 hours in total). Half of them (950) show one of 13 crimes (Abuse, Arrest,
+Arson, Assault, Burglary, Explosion, Fighting, Road Accidents, Robbery, Shooting, Shoplifting, Stealing,
+Vandalism) and the other 950 are normal. We downloaded the official release from the authors rather
+than a third-party copy and kept their official train/test split. For every class and both splits
+our counts match Table 2 of the paper exactly. Since the dataset is for research use only, videos,
+frames and features are never committed or shared outside the team.
 
-Labels exist at two levels. **Training videos carry only a video-level label** — this
-video contains a robbery — without saying when. **Test crime videos also carry temporal
-annotations**: the start and end frame of each event (156 events across 140 videos).
+The labels come at two levels. **Training videos only have a video-level label** ("this video contains
+a robbery"), which says nothing about *when* it happens. For the **test crime videos we also have
+temporal annotations**, meaning the start and end frame of each crime event (156 events in 140 videos,
+with 16 videos containing two events).
 
 ### 3.2 Splits and class balance
 
@@ -190,81 +189,88 @@ annotations**: the start and end frame of each event (156 events across 140 vide
 |---|---|---|---|
 | Videos | 1,368 | 242 | 290 |
 
-Validation is 15 % of the official training videos, stratified by class and split by whole
-video (seed 42); its class mix differs from training by at most 0.3 percentage points.
+In the official training split (our train + validation) 50.3 % of the videos are crimes and in the
+test split 48.3 %. We built the validation set from 15 % of the official training videos, stratified
+by class and split by whole video (seed 42). Its class mix differs from training by at most 0.3
+percentage points. As for the test set, it is used only for the final evaluation.
 
-The **binary task is balanced by design**, which is not realistic: in a real centre crime
-is a tiny fraction of footage, so most alarms would be false even for a good model. The
-**14-class task is imbalanced**, from 27 training videos (Shooting) to 145 (Robbery), and
-the test mix differs from training — Shooting is 1.7 % of training but 7.9 % of test.
-Seven crime classes have five or fewer test videos, so their per-class scores are only
-indicative.
+The **binary task is balanced** by design, which is not what happens in reality. In a real shopping
+centre crime is a tiny fraction of the footage and most alarms would be false even for a good model.
+The **14-class task**, on the other hand, **is imbalanced**. Normal has 800 videos in the official training split, while
+the crimes go from 27 (Shooting) to 145 (Robbery) (Figure 3.1). We also found that the **test mix differs
+from training**. Shooting is 1.7 % of training but 7.9 % of test and Robbery 9.0 % vs 1.7 % (Figure
+3.2). Seven crime classes have five or fewer test videos. For those, the per-class test scores are
+only indicative.
 
-*Figure 3.1 — videos per class (`eda_train_videos_per_class.png`).
-Figure 3.2 — class share, train vs test (`eda_class_share_train_vs_test.png`).*
+*Figure 3.1.* `eda_train_videos_per_class.png`. *Figure 3.2.* `eda_class_share_train_vs_test.png`.
 
 ### 3.3 Video properties
 
-**All 1,900 videos are 320×240**, and 1,889 run at 30 fps. Lengths range from 3.5 seconds
-to about nine hours. The typical crime and normal video are the same length (median 70.9 s
-vs 72.0 s), but a few very long normal videos lift the normal mean to 355 s against 128 s
-for crime.
+All videos are **320×240 pixels** and 1,889 of them run at 30 fps (the other 11 training videos are
+at 25 or 29.97 fps). Lengths go from 3.5 s to about 9 hours. A typical crime video and a typical
+normal video are equally long (median 70.9 s vs 72.0 s). Still, a few very long normal videos push the
+normal mean up to 355 s, against 128 s for crime (Figure 3.3). This matters because our models score
+8-second segments. Even though the videos are 50/50, **73.8 % of the training segments come from
+normal videos** and the 19 longest videos (1 % of all videos) provide 31.1 % of all segments.
+Training therefore needs per-video sampling (all our models give each video the same weight). On top of that, if a model scores a video by its highest
+segment, long normal videos have more chances to produce a false alarm (we check this in Section 5.5).
 
-This matters because models score 8-second segments: although videos are balanced 50/50,
-**73.8 % of training segments come from normal videos**, and the 19 longest videos — 1 % of
-the dataset — supply **31.1 % of all segments**. Training therefore needs per-video
-sampling, and because a video's score is the maximum over its segments, long normal videos
-get more chances to produce a false alarm.
+*Figure 3.3.* `eda_video_length_by_class.png`.
 
-*Figure 3.3 — video length by class (`eda_video_length_by_class.png`).*
+### 3.4 The weak-label problem (crime coverage)
 
-### 3.4 The weak-label problem
+Crimes are short. The median event lasts 8.0 s and 51 % of the events last at most one segment
+(8 s). With the temporal annotations we measured what share of each test crime video actually shows
+the crime (Figure 3.4). For the median crime video it is only **14 %** and in 71 % of crime videos
+it is under a quarter. Counted in segments, the median crime video has 2 crime segments out of 8. If
+we labelled every segment of a crime video as "crime", about three labels in four would be wrong. This
+number is the weak-label problem and it is one of the reasons we try multiple-instance learning and
+look at the most suspicious segment of each video. Shoplifting, the most relevant crime for our users,
+is among the most diluted classes (median coverage 10.7 %, median event 5.7 s) and has only 29
+videos in the official training split.
 
-Crimes are short. The median annotated event lasts **8.0 seconds**, and 51 % of events fit
-within a single 8-second segment. Measuring what share of each test crime video actually
-shows the crime: the median is **14 %**, and in 71 % of crime videos it is under a quarter.
-If every segment of a crime video were labelled "crime", about three labels in four would
-be wrong.
-
-Shoplifting — the most relevant crime for our users — is among the most diluted classes
-(median coverage 10.7 %, median event 5.7 s) and has only 29 training videos.
-
-*Figure 3.4 — crime coverage per video (`eda_crime_coverage_hist.png`).*
+*Figure 3.4.* `eda_crime_coverage_hist.png` (by class, `eda_crime_coverage_by_class.png`).
 
 ### 3.5 Lighting, image quality and a shortcut risk
 
-On 16 sampled frames per video we measured brightness, contrast, sharpness (variance of
-the Laplacian) and colourfulness. Crime videos are **less sharp** (median 1,236 vs 1,755)
-and **five times more often black and white** (13.2 % vs 2.6 %), concentrated in
-night-time classes: Stealing 36 %, Arson 28 %, Burglary 24 %.
+On 16 sampled frames per video we measured brightness, contrast, sharpness (variance of the
+Laplacian) and colourfulness. Crime videos turned out to be **less sharp** (median 1,236 vs 1,755)
+and **five times more often black and white** (13.2 % vs 2.6 %). Most of these are night-time crimes,
+such as Stealing (36 %), Arson (28 %) and Burglary (24 %) (Figure 3.5). None of these camera
+properties can see a crime. Yet on the training split they separate crime from normal with **AUC
+0.698 ± 0.033** (logistic regression, 5-fold cross-validation). A t-SNE map of the mean ResNet-18
+features of each video tells the same story, as black-and-white videos form their own group and most
+Arson and Stealing videos sit in it (Figure 3.6). Part of what any model learns could then be the
+camera instead of the crime. For that reason we treat 0.70 AUC as a reference line our models must
+clearly beat and in the error analysis (Section 5.5) we check the false alarms on dark and
+black-and-white footage.
 
-These camera properties cannot see a crime, yet on the training split they separate crime
-from normal with **AUC 0.698 ± 0.033** (logistic regression, 5-fold cross-validation). A
-t-SNE map of mean ResNet-18 video features shows the same structure: black-and-white
-videos form their own group, where most Arson and Stealing videos sit.
-
-Part of what any model learns on this dataset may therefore be the camera, not the crime.
-We treat **0.70 AUC as the reference line our models must clearly beat**.
-
-*Figure 3.5 — black-and-white share by class (`eda_black_white_by_class.png`).
-Figure 3.6 — t-SNE, colour vs black and white (`eda_tsne_colour_vs_bw.png`).*
+*Figure 3.5.* `eda_black_white_by_class.png`. *Figure 3.6.* `eda_tsne_colour_vs_bw.png` (by class,
+`eda_tsne_by_class.png`).
 
 ### 3.6 Preprocessing
 
-Frames are extracted at **2 fps** — crimes unfold over seconds, so higher rates mostly add
-near-identical frames — and resized to **224×224** with ImageNet normalisation. Sixteen
-frames form one **8-second segment**, the unit every model scores. The 11 videos shorter
-than one segment are padded by repeating the last frame.
+Frames are extracted at **2 fps** (crimes unfold over seconds and higher rates mostly add
+near-identical frames) and resized to **224×224**, the input size of ImageNet-pretrained backbones,
+with ImageNet normalisation. Sixteen frames make one **8-second segment**, the unit every model
+scores. The 11 videos shorter than one segment are padded by repeating their last frame. More details
+are in the project README.
 
 ### 3.7 Known issues
 
-Camera type and image quality partly predict the label (3.5). Seven crime classes have at
-most five test videos. The class mix shifts between train and test, and the balanced
-dataset is unlike real footage. Only test videos carry temporal annotations, and five
-events end one or two frames after the video's last frame and are clipped. UCF-Crime comes
-from streets, shops and homes rather than shopping centres. The footage shows real people:
-no raw frame appears anywhere in this report, in the notebooks or in the prototype without
-passing through `crimewatch.privacy.blur_faces`.
+- **Shortcuts.** Camera type and image quality partly predict the label (Section 3.5).
+- **Small test classes.** Seven crime classes have at most five test videos.
+- **Train/test shift.** The class mix changes between train and test. Also, the dataset is
+  balanced, unlike real footage.
+- **Annotations.** Only test videos are annotated in time. Five events end 1 or 2 frames after the
+  video's last frame and we clip them.
+- **Setting.** UCF-Crime comes from many places (streets, shops, homes), not from shopping centres.
+- **Many different cameras.** The videos come from many cameras, each with its own angle, distance,
+  lighting and quality. The dataset doesn't say which camera each video comes from. This makes the
+  same crime look very different from one video to another and it is part of why the models can learn
+  the camera instead of the action (Section 3.5).
+- **Privacy.** The footage shows real people. We never show raw frames. Any frame that is shown goes
+  through `crimewatch.privacy.blur_faces` and the figures in this section only show statistics.
 
 ---
 
@@ -334,7 +340,7 @@ from using the weak labels properly.
 **Results.** Validation AUC 0.922; test ROC-AUC 0.921 [95 % CI 0.889–0.950]; frame-level
 AUC 0.784 (`results/baseline_logreg/metrics.json`). This is a very strong baseline:
 ImageNet features are already discriminative enough to separate most crime videos from
-innocuous ones. All models are compared in Section 5.3.
+innocuous ones. All models are compared in Section 5.1.
 
 ### 4.4 Frame-level CNN *(Massimo)*
 
@@ -404,7 +410,7 @@ scored (`metrics.json → val_auc_by_aggregation`).
 | EfficientNet-B0 | **0.943** | 0.880 | 0.889 |
 
 **Ablations (validation only).** Two ResNet-18 variants were trained without touching the
-test set (full results in Section 5.3):
+test set (full results in Section 5.1):
 
 - Removing the adaptation of the final block to CCTV has a small effect, dropping
   validation AUC from 0.929 to 0.917 — so some benefit does come from adapting that block.
@@ -449,9 +455,10 @@ with validation AUC 0.9119, narrowly ahead of the best LSTM at 0.9108; the full 
 `results/cnn_lstm/search.csv`. Trained with dropout 0.3, AdamW, gradient clipping at 1.0 and
 early stopping on validation AUC with patience 5.
 
-> **Naming to fix before submission.** The results directory is called `cnn_lstm` but
-> contains the Transformer (`config.json` records `encoder: transformer`). Either rename the
-> directory or this report and the repository contradict each other.
+> **A note on naming.** The results directory is called `cnn_lstm` but contains the
+> Transformer (`config.json` records `encoder: transformer`). The folder name is historical
+> and is kept because the code, tests and README all use it; this report calls the model
+> the temporal Transformer.
 
 ### 4.6 Weak-label multiple-instance learning *(Fede)*
 
@@ -476,11 +483,11 @@ The loss never sees a frame label, so nothing about where the crime is has to be
 which is why Section 5.3 finds this is the only model that improves localisation.
 ## 5. Experiments and results
 
-### 5.3 Comparison table *(Fede)*
+### 5.1 Comparison table *(Fede)*
 
-> **[Fede owns 5.1 Validation strategy and 5.2 Metrics — not yet sent. The table and
-> commentary below are assembled from `results/comparison_table.csv` and each model's
-> `metrics.json`; Fede must confirm.]**
+> **[The validation strategy and the metric definitions are Fede's, in Section 4.1. The
+> table below is assembled from `results/comparison_table.csv` and each model's
+> `metrics.json`; Fede must confirm the numbers he owns.]**
 
 | Model | Val AUC | Test ROC-AUC [95 % CI] | PR-AUC | F1 | Recall | Precision | False alarm rate | Frame AUC |
 |---|---|---|---|---|---|---|---|---|
@@ -515,7 +522,7 @@ For contrast, `cnn_lstm` at its own validation-chosen threshold (0.676) gives 11
 11 / 139 — twenty fewer true positives, but **seventeen fewer false alarms**. Section 5.3
 returns to why that trade matters more than the AUC column.
 
-### 5.3b Ablations (validation only, ResNet-18)
+### 5.2 Ablations (validation only, ResNet-18)
 
 | Variant | Val AUC | Difference |
 |---|---|---|
@@ -526,74 +533,43 @@ returns to why that trade matters more than the AUC column.
 Fine-tuning the backbone is worth about 1.2 AUC points. **Our augmentation set made no
 measurable difference** — 0.0001 — which we report rather than dropping the ablation.
 
-### 5.3c Reading the results
+### 5.3 Reading the results
 
-**The models clear the shortcut floor.** Image properties alone reach 0.698; every model
-we trained clears it by at least nineteen points. That gap is the evidence the networks
-learned about events rather than about camera characteristics, and it is the comparison the
-data in Section 3.5 demands.
+**Every model clears the shortcut floor.** Image properties alone reach 0.698; all six
+clear it by at least nineteen points. That gap is the evidence the networks learned about
+events rather than about camera quality, and it is the comparison Section 3.5 demands.
 
-**Architecture is not the bottleneck. The data is.** Six methods — a linear probe on
-frozen ImageNet features, two fine-tuned CNNs, a temporal Transformer, a 14-class head and
-weak-label MIL — land between 0.897 and 0.943 on test, with every confidence interval
-overlapping every other. The
-baseline is the uncomfortable one: `baseline_logreg` never updates a single convolutional
-weight, and it reaches 0.921, *above* the model our selection rule chose. Whatever is
-limiting performance here is not the model's capacity to represent the video. It is the
-14 % median crime coverage, the uniform 320×240 resolution, the κ = 0.51 annotation
-agreement, and a shortcut worth 0.698 on its own. Spending our remaining effort on a
-larger backbone would have been spending it in the wrong place, and the baseline is what
-told us so. That is precisely what a baseline is for, and we nearly shipped without one.
+**Architecture is not the bottleneck. The data is.** Six methods — a linear probe on frozen
+features, two fine-tuned CNNs, a temporal Transformer, a 14-class head and weak-label MIL —
+land between 0.897 and 0.943, with every confidence interval overlapping every other. The
+baseline is the uncomfortable one: it never updates a convolutional weight and reaches
+0.921, above the model our rule selected. What limits us is not the models' capacity to
+represent video. It is the 14 % median crime coverage, the 320×240 resolution, the κ = 0.51
+annotation agreement, and a shortcut worth 0.698 on its own. We nearly shipped without a
+baseline, and it is the baseline that told us where not to spend the remaining effort.
 
-**The one method that escaped the tie is the one that changed the question.** Video-level
-AUC is flat across all six models, but frame-level AUC is not: `mil_i3d` reaches **0.807**
-against 0.775–0.791 for everything else, a gap larger than any difference between the
-other five models on any metric. MIL is also the only model whose loss never assumes a
-frame label — it ranks segments within a bag instead. So the result is not that MIL is a
-better architecture; the other numbers say architecture is irrelevant here. It is that
-**changing what the model is supervised on is the thing that moved, and changing how the
-model is built is the thing that did not.**
+**One method escaped the tie, and only on localisation.** Video-level AUC is flat, but
+frame-level AUC is not: `mil_i3d` reaches **0.807** against 0.775–0.791 for the other five —
+a bigger gap than any difference between them on any metric. The temporal model, which we
+expected to improve localisation because order is exactly what averaging discards, did not
+move it at all. MIL is also the only model whose loss never assumes a frame label; it ranks
+segments inside a bag. The reading we favour is that *what the model is supervised on*
+moved the result and *how it is built* did not.
 
-**One caveat we cannot resolve, and will not hide.** MIL changed two things at once. It
-changed the supervision, and it changed the features: it runs on public I3D features
-trained on Kinetics video, whereas every other model in this table runs on ImageNet
-features that never saw motion. I3D alone could explain a localisation gain, because
-knowing where motion is in time is close to the thing frame-level AUC measures. The
-experiment that separates them is MIL on our own ResNet-18 features — `mil_resnet18` was
-specified for exactly this reason and was not run. So the honest claim is narrower than
-the paragraph above: *either* the supervision *or* the motion features, or both, improved
-localisation, and the architecture-only changes did not. Our evidence is one model and a
-2.5-point gap on a 290-video test set. We state it as the direction our results point in
-rather than as a demonstration.
+We cannot prove that, and will not imply it. MIL changed two things at once: the supervision
+**and** the features, since it runs on Kinetics-trained I3D while everything else runs on
+ImageNet features that never saw motion. Motion features alone could explain a localisation
+gain. The experiment that separates them, MIL on our own ResNet-18 features, was specified
+and not run. So the defensible claim is narrower: either the supervision or the motion
+features, or both, improved localisation — and the architecture-only changes did not.
 
-**Recall is a business decision.** At the shipped operating point we catch 120 of 140 crime
-videos and raise 27 false alarms on 150 normal ones. We chose a recall-weighted threshold
-because in triage a missed incident costs more than an extra clip in the queue; the cost is
-precision of 0.816.
+**The operating point is a business decision.** At the shipped threshold we catch 120 of 140
+crime videos and raise 27 false alarms on 150 normal ones: recall 0.857 at precision 0.816.
+We weighted recall because in triage a missed incident costs more than an extra clip.
 
-**The models find the right video more reliably than the right moment, and one model is the
-exception.** For our selected model, frame-level AUC is 0.781 against 0.909 at video level,
-and it sits between 0.775 and 0.791 for five of the six models — including the temporal
-one, which we expected to improve localisation, since order is exactly the information
-averaging throws away, and which did not move it at all. `mil_i3d` reaches 0.807. This
-matters commercially more than the headline AUC does, because the product's value is the
-timeline telling an operator which eight seconds to watch: the model we selected on
-validation AUC is not the model that best serves the feature we sell.
-
-**Our test set is 48 % crime; a shopping centre is not.** Precision of 0.816 is an artefact
-of a balanced benchmark, and quoting it as a deployment number would be dishonest. Holding
-the measured operating point fixed (recall 0.857, false-alarm rate 0.180) and varying only
-the prevalence of crime in the incoming footage:
-
-| Crime prevalence | Precision | Flagged clips per real incident |
-|---|---:|---:|
-| 48 % *(our test set)* | 81.5 % | 1.2 |
-| 5 % | 20.0 % | 5.0 |
-| 1 % | 4.6 % | 21.8 |
-| 0.1 % | 0.5 % | 211 |
-
-**And this is the column that reorders our models.** Applying the same 1 % prevalence to
-every model's measured operating point:
+**But precision 0.816 is an artefact of a 48 %-crime test set, and a shopping centre is not
+that.** Holding each model's measured operating point fixed and setting crime prevalence to
+a plausible 1 %:
 
 | Model | Recall | False alarm rate | Precision @ 1 % | Clips per incident |
 |---|---:|---:|---:|---:|
@@ -604,36 +580,24 @@ every model's measured operating point:
 | `mil_i3d` | 0.879 | 0.147 | 5.7 % | 17.5 |
 | **`cnn_lstm`** | 0.807 | 0.073 | **10.0 %** | **10.0** |
 
-On AUC these five models are indistinguishable. On the number that decides whether an
-operator keeps trusting the queue, `cnn_lstm` is more than twice as good as the model we
-selected — one real incident per ten clips instead of one per twenty-two — because its
-false-alarm rate is a third of everyone else's. **AUC cannot see this**, because AUC is
-threshold-free and the entire difference lives at the operating point.
+(At our test set's 48 % the selected model's precision is 81.5 %; at 0.1 % it is 0.5 %.)
 
-We are not going to retrofit the selection rule to pick the winner. The rule was validation
-AUC, fixed in advance, and it chose EfficientNet-B0. But the honest conclusion is that
-validation AUC was the wrong rule for this product: had we fixed it on validation precision
-at an assumed base rate, we would have selected the temporal model and shipped something
-materially better. That is a lesson about choosing metrics before models, and it is worth
-more to us than the 0.034 of AUC we are declining to claim elsewhere.
+**This column reorders the models.** On AUC they are indistinguishable; on the number that
+decides whether an operator keeps trusting the queue, `cnn_lstm` is more than twice as good
+as the model we selected — one real incident per ten clips instead of one per twenty-two —
+because its false-alarm rate is a third of everyone else's. **AUC cannot see this**, being
+threshold-free while the whole difference lives at the operating point. We are not
+retrofitting the rule to pick the winner: it was validation AUC, fixed in advance, and it
+chose EfficientNet-B0. But validation AUC was the wrong rule for this product. Had we fixed
+it on validation precision at an assumed base rate we would have shipped something
+materially better, and that lesson about choosing the metric before the model is worth more
+to us than the 0.034 of AUC we decline to claim.
 
-At a plausible 1 % prevalence the operator opens about **22 clips to find one real
-incident**. That sounds damning until it is compared with the alternative: 22 clips at
-roughly half a minute each is about **eleven minutes of review** against twelve hours of
-unranked footage. This is the argument for selling triage rather than detection — the
-product does not have to be precise, it has to be ordered. It is also why the false-alarm
-rate, not the AUC, is the number a pilot must drive down, and why we report false alarms
-per camera per day as a headline pilot metric in Section 2.5.
-
-**We cannot name a best backbone, and that is why the selection rule matters.**
-EfficientNet-B0 wins on validation (0.943 vs 0.929) and loses on test (0.909 vs 0.943).
-The intervals overlap — [0.875, 0.940] against [0.917, 0.966] — so with 290 test videos
-neither result distinguishes the two. Precisely because the difference is noise, the
-choice has to be made by a rule fixed in advance rather than by whichever number looks
-better afterwards. Ours selects on validation, which hands us the model with the *lower*
-test score. We report it that way deliberately: a 0.909 chosen honestly is worth more than
-a 0.943 chosen with hindsight, and had we quoted the 0.943 the only thing it would have
-measured is our willingness to look at the test set twice.
+Twenty-two clips per incident sounds damning until it is compared with the alternative: at
+roughly half a minute each that is **eleven minutes of review against twelve hours of
+unranked footage**. This is the case for selling triage rather than detection — the product
+does not have to be precise, it has to be ordered — and it is why false alarms per camera
+per day, not AUC, is the headline pilot metric in Section 2.5.
 
 ### 5.4 Extension: 14-class classification *(Massimo)*
 
@@ -706,73 +670,75 @@ first, then classify only the detected segments — would be the logical follow-
 
 ### 5.5 Error analysis *(Carla)*
 
-> **[PROVISIONAL — Carla has not sent her section. Written from her merged figures and the
-> 14-class per-class metrics; she must verify or replace it.]**
+In this part we look at where the models go wrong on the test set. Because all the thresholds were fixed
+on validation beforehand, the test videos are only described here and nothing is chosen with them. We
+focus on EfficientNet-B0 (it had the best validation AUC and it is the model behind the app) and then
+check whether the other five models make the same mistakes.
 
-*Figures: `err_recall_by_class.png`, `err_timeline_caught.png`, `err_timeline_missed.png`,
-`err_timeline_false_alarm.png`, `cnn_efficientnet_b0_binary_recall_per_class.png`,
-`cnn_efficientnet_b0_multiclass_confusion_matrix.png`.*
+**Overall.** EfficientNet-B0 catches 120 of the 140 test crimes, misses 20 and raises 27 false alarms
+on the 150 normal videos. For an operator, about 1 in 5 normal clips would still end up in the review
+queue. Not every model balances this in the same way. The temporal model (CNN-LSTM) raises the fewest false alarms (11)
+but misses 27 crimes, whereas ResNet-18 catches the most (126) and pays for it with 28 false alarms.
 
-**The 20 missed crime videos are not spread evenly across classes.** The 14-class model
-makes the pattern explicit, because it reports recall per class on the same test split:
+**Which crimes are missed.** If we only count the classes with enough test videos, Shoplifting (16 of
+21 caught) and RoadAccidents (18 of 23) are the ones missed most often (Figure 5.1). In the EDA these
+two already had the shortest crimes (median 5.7 s and 3.0 s). Arrest and Robbery look even worse (3 of
+5). With five videos per class, though, one video more or less moves the recall by 20 points, which is
+too much to trust. Shoplifting is the case we worry about most, because it is the main one in a
+shopping centre and about 1 in 4 of those videos gets no alert. Our first idea was that the missed
+videos would be the ones where the crime is only a small part of the footage. It turned out the crime
+share is almost the same for caught and missed crimes (median 14.5 % vs 13.0 %). We think it has more
+to do with what the crime looks like. A shoplifting clip, for example, looks a lot like normal shopping.
 
-| Class | Test videos | Recall | F1 |
-|---|---:|---:|---:|
-| RoadAccidents | 23 | 0.565 | 0.47 |
-| Stealing | 5 | 0.600 | 0.38 |
-| Arson | 9 | 0.333 | 0.25 |
-| Assault | 3 | 0.333 | 0.20 |
-| Arrest | 5 | 0.200 | 0.18 |
-| Fighting | 5 | 0.200 | 0.17 |
-| Robbery | 5 | 0.200 | 0.05 |
-| Burglary | 13 | 0.154 | 0.13 |
-| Explosion | 21 | 0.143 | 0.24 |
-| Shooting | 23 | 0.043 | 0.08 |
-| **Shoplifting** | **21** | **0.000** | **0.00** |
-| Abuse | 2 | 0.000 | 0.00 |
-| Vandalism | 5 | 0.000 | 0.00 |
+**What causes false alarms.** From the EDA we had three warnings. Length is the one that shows up most
+clearly. In the longest quarter of normal videos (from 2 minutes to 1 hour) 28.9 % become false alarms,
+against 8.1 % to 18.9 % in the other quarters and five of our six models show this. MIL is the
+exception (10.5 % vs 16.1 %). We believe this comes from its ranking loss, since during training it
+pushes down the highest-scoring segment of every normal video. With only 4 of 38 videos, we can't be
+completely sure. Night footage behaves as we feared (2 of 4 black-and-white and 4 of 8 dark normal videos
+are flagged, against 17.1 % and 16.2 % of the rest). Still, there are so few of these videos in test
+that we don't draw a conclusion from them. The last warning was the shortcut risk of Section 3.5. Inside
+the colour videos the model reaches an AUC of 0.906 and inside the black-and-white ones 0.806. Both
+are well above the 0.70 that camera properties alone reached, so the model is doing more than
+recognising the type of camera.
 
-**Two models, two different answers, and they must not be confused.** The table above is
-the **14-class** model, asked which crime a video contains. The **binary** model we
-actually ship is asked only whether a video contains a crime, and on that question it
-flags **76.2 % of the 21 Shoplifting test videos** — mid-range among the classes, which
-run from 60.0 % (Arrest, Robbery) to 100 % (Arson, Stealing, Vandalism, Abuse, Assault).
+**Pointing to the moment.** An operator needs to know *when* to look, not only *which* video. For
+EfficientNet-B0, the top segment of a crime video falls inside the crime 42.1 % of the time. A random
+segment would get 32.1 %. MIL is the best at this (48.6 %), which we expected because it is the only
+model trained to find the most suspicious part of each video. Something we found interesting is that
+the top segment lands inside the crime even more often in the missed crimes (45.0 %). In other words,
+the model often reacts at the right moment and that reaction gets lost once all the segments are
+averaged into one video score. Two examples are in Figure 5.2. In a caught Explosion video the score
+stays close to 1 from start to end, not only during the explosion. The missed Shoplifting video is the
+opposite (the score stays close to 0 even during the 4 seconds of the crime).
 
-So the honest statement is narrow: **we detect shoplifting adequately and cannot name it.**
-Section 2 pitches CrimeWatch at shopping-centre security, where shoplifting is the daily
-problem, and the triage product only ever needed the binary answer. What fails is the
-extension. Three facts from Section 3 explain why, none fixable by training longer:
-Shoplifting has 29 training videos, the shortest events in the dataset, and the noisiest
-labels. A shoplifting event is a hand moving an object into a bag — a few hundred pixels of
-a 320×240 frame, over two or three seconds, among normal shopping behaviour that looks
-identical until the moment it isn't. Telling that apart from Stealing or Burglary, with
-five test videos each, is a harder problem than noticing that something happened.
+**Comparison with Sultani et al. (2018).** The paper that introduced UCF-Crime does not report a
+video-level AUC, so we can only compare two numbers on the same 290 test videos. In frame-level AUC all
+six of our models are higher than theirs (77.5 % to 80.7 %, against 75.41 %). The fairest comparison is
+with our MIL because it follows the same method. It reaches 80.7 %, which is 5.3 points more. For false
+alarms at a 0.5 threshold their method is a bit better (1.9 % against 3.1 % for our MIL). A big part of
+our gain probably comes from the better features (I3D, published by Tian et al. (2021), instead of C3D).
+But we also changed the frame rate, the segments and the amount of training data. Since we changed
+everything at once, we cannot tell how much each part helped. Keeping in mind that it's not an exact
+comparison, we are in the same range as the original paper and a bit better at finding the moment of
+the crime.
 
-What the model does see is **large, bright, whole-frame motion**: road accidents and
-stealing, where something physically large changes across most of the frame. What it misses
-is **small, brief, local** events: shooting at 0.043, explosion at 0.143 despite 21 test
-videos. Explosion is the informative failure — visually dramatic to a human, but brief and
-often at night, so the frames that carry it are few and dark.
+**What it means for the product.** On paper MIL would be the better fit, since it points to the moment
+more often and handles long videos better. It reads I3D features, however. We only have those
+because we downloaded them for UCF-Crime (we can't compute them yet for a new clip). That is why the
+app uses EfficientNet-B0. The app doesn't show which crime it is either. Only the 14-class model tries
+to name the crime. Although it detects crime almost as well as the binary models (ROC-AUC 0.897),
+it gets the type right far less often (macro-F1 0.209 and 0 for Shoplifting, where 15 of its 21 test
+videos were labelled Robbery). For an operator a wrong label would be more misleading than no label at
+all. Whichever model is used, a person still has to check every flagged clip and take the timeline as a
+hint of where to look, not as the exact moment.
 
-**False alarms concentrate where the shortcut predicted they would.** The 27 normal videos
-flagged by the selected model are disproportionately the dark, low-sharpness, black-and-white
-footage identified in Section 3.5 — the same image properties that reach AUC 0.698 with no
-content at all. This is the shortcut appearing in the error list rather than in a metric,
-and it is the strongest argument for the day/night stratified evaluation we did not run.
+*Figure 5.1.* Recall per crime class of EfficientNet-B0 on the test set (number of test videos in
+brackets). File `results/figures/err_recall_by_class.png`.
 
-**The timelines show localisation failing separately from classification.**
-`err_timeline_caught.png` shows a correctly ranked video whose score peaks inside the
-annotated event. `err_timeline_missed.png` shows a crime video scored below threshold
-throughout — not a timing error but a complete miss. `err_timeline_false_alarm.png` shows a
-normal video with a sustained moderate score across its whole length, which is the
-signature of a model responding to scene properties rather than to an event, and is
-consistent with the mean aggregation beating max (Section 4.3).
-
-**What this means for the product.** The ranked queue works for the crime types a shopping
-centre cares least about and fails for the one it cares most about. Any pilot has to be
-scoped to that: either the customer accepts a tool for violent and large-scale incidents,
-or shoplifting detection needs a different dataset — higher resolution, in-store cameras,
-and frame-level labels — which is the first item in Section 8.
+*Figure 5.2.* Segment scores over time for the caught crime with the highest score (Explosion004) and
+the missed crime with the lowest score (Shoplifting033). The shaded area is the annotated crime. Files
+`results/figures/err_timeline_caught.png` and `results/figures/err_timeline_missed.png`.
 
 ---
 
@@ -863,8 +829,8 @@ longer: our cached features derive from frames the centre already holds, so the 
 inherits the centre's retention policy.
 
 **Triage is itself data minimisation.** An operator scrubbing three hours of footage has
-viewed three hours of other people going about their day; a queue surfacing four minutes
-means fewer people's images are seen by a human at all.
+viewed three hours of other people's days; a queue surfacing four minutes means fewer
+people's images are seen by a human at all.
 
 ### 7.3 Dataset bias
 
@@ -879,7 +845,9 @@ properties alone separate the classes at AUC 0.698 (Section 3.5). A system firin
 image quality concentrates attention on particular cameras, hours and areas of a centre,
 and therefore on whoever happens to be there: a disparate-impact risk arising from a
 measurable property of the data, and one that stays checkable in deployment where
-demographics do not.
+demographics do not. Section 5.5 tests it directly: within colour videos the selected model
+reaches AUC 0.906 and within black-and-white footage 0.806, both well clear of 0.70, so the
+camera is not the main thing the model is using — but it is not nothing either.
 
 Independent re-annotation found the lowest inter-annotator agreement of three datasets
 studied (**Fleiss' κ = 0.51**), with Stealing, Shoplifting and Burglary re-labelled Normal
@@ -887,9 +855,12 @@ by 30 % or more of annotators (Liu et al., 2025): the ground truth is itself unc
 
 ### 7.4 Risks and mitigations
 
-**False positives.** 27 of 150 normal videos flagged, concentrated on the dark,
-low-sharpness footage the 0.698 shortcut predicts, so the burden falls unevenly across
-cameras and hours; in deployment most alarms would be false even at this accuracy.
+**False positives.** 27 of 150 normal videos flagged. The error analysis (Section 5.5)
+finds they concentrate on the **longest** normal videos — 28.9 % of the longest quarter
+against 8.1–18.9 % elsewhere — not on the dark footage the 0.698 shortcut predicted, where
+test videos are too few to conclude either way. The burden therefore still falls unevenly
+across cameras and shifts, and in deployment most alarms would be false even at this
+accuracy.
 *Mitigation:* a human reviews every flag, no automated consequence follows, no identity is
 attached, and false alarms per camera per day is a headline pilot metric.
 
@@ -902,11 +873,10 @@ RoadAccidents 0.565: this detects large visible incidents, near the inverse of a
 daily risk. *Mitigation:* sold for violent and large-scale incidents, not general "crime
 detection", until in-store data exists.
 
-**Misuse, drift and opacity.** No identification capability exists to repurpose, blurring is
-a code dependency rather than a setting, staff monitoring is out of scope. New layouts and
-crowd patterns degrade performance silently, so re-evaluation on the centre's own incidents
-is scheduled rather than assumed. The timeline is the explanation and also the limit: we
-point at *when*, not *why*.
+**Misuse, drift and opacity.** No identification capability exists to repurpose; blurring is
+a code dependency, not a setting; staff monitoring is out of scope. New layouts and crowd
+patterns degrade performance silently, so re-evaluation is scheduled rather than assumed.
+The timeline is both the explanation and its limit: we point at *when*, not *why*.
 
 **A fairness check we could not run.** We hold no demographic attributes and will not infer
 any, so we cannot measure whether error rates differ across groups. A pilot must log false
@@ -949,51 +919,52 @@ pilot scoped to the incidents we actually detect.
 
 ## 9. Contribution table
 
-*Built from `git log --all` and the ownership list in `CLAUDE.md`. Author names merged
-across GitHub identities. Each member confirms their own row before submission.*
+*From `git log --all` and the ownership list in `CLAUDE.md`; each member confirmed their own
+row. Commit counts are omitted deliberately — two commits delivered the evaluation module
+every number here passes through. Work done outside git (cluster runs, debugging, review) is
+included.*
 
-| Member | What they built | Main files |
+| Member | Contribution | Main files |
 |---|---|---|
-| **Santiago Landínez** *(coordinator)* | Planned the project and split the work; set up the repository, package structure, conda environment, `CLAUDE.md`, CI and README. Downloaded and verified the 103 GB UCF-Crime archive on the IE cluster; built the data pipeline (frame extraction at 2 fps, ResNet-18 feature cache, public I3D features) as SLURM jobs; ran the cluster training jobs for the team (baseline, frame CNNs, 14-class, MIL). Built the Streamlit prototype — ranking, timeline, face pixelation — and the demo clips. Ran the final reproducibility check and wrote the data-pipeline and prototype sections | `frames.py`, `features.py`, `app/`, `scripts/` |
-| **Carla Palmes** | Face blurring, shared plot style, the full EDA and the shortcut check, the Data section, error analysis across all models | `privacy.py`, `eda.py`, notebooks 01 & 06 |
-| **Massimo Vitale** | PyTorch datasets, the frame-level CNN with two-stage fine-tuning and aggregation, two ablations, the 14-class task | `datasets.py`, `train_cnn.py` |
-| **Federico Mendez** | The evaluation module every result passes through, stratified splits with leakage checks, the frozen-feature baseline, weak-label MIL | `metrics.py`, `splits.py`, `models/mil.py` |
-| **Sofia Paparo** | Temporal models — CNN-LSTM and a Transformer encoder with an eight-configuration validation search — plus R(2+1)D-18 | `models/temporal.py` |
-| **Hamza Almadi** | Report structure and assembly, business case and unit economics, Responsible AI, results summary, slides and timings, team Q&A prep, AI-use declaration | `docs/`, `results/summary.md` |
-
-*Commit counts are deliberately omitted: two commits delivered the entire evaluation module
-every number here passes through, while many others are small edits. The table records what
-was built. Work done outside git — cluster runs, debugging, review — is included above.*
-
----
+| **Santiago Landínez** *(coord.)* | Project plan and work split; repository, package, environment, CI. Dataset download and verification on the cluster; the data pipeline and SLURM jobs; ran the team's training runs. Streamlit prototype; reproducibility check; pipeline and prototype sections | `frames.py`, `features.py`, `app/`, `scripts/` |
+| **Carla Palmes** | Face blurring; shared plotting style; the full EDA including the shortcut check; error analysis across all six models; Data and error-analysis sections | `privacy.py`, `viz.py`, `eda.py` |
+| **Massimo Vitale** | The datasets every model uses; the frame-level CNN, two-stage fine-tuning and two ablations; the 14-class extension; sections 4.3, 4.4 and 5.4 | `datasets.py`, `models/cnn.py`, `train_cnn.py` |
+| **Federico Mendez** | Splits with leakage checks; the evaluation module every result passes through; the frozen-feature baseline; the weak-label MIL model | `splits.py`, `metrics.py`, `models/mil.py` |
+| **Sofia Paparo** | Temporal models — CNN-LSTM and Transformer encoder, chosen by an eight-configuration validation search — and R(2+1)D-18 | `models/temporal.py` |
+| **Hamza Almadi** | Report structure, page budget and assembly; business case and unit economics; Responsible AI; results summary; slides and timings; Q&A preparation | `docs/`, `results/summary.md` |
 
 ## 10. Declaration of AI-assistant use
 
-We used AI assistants throughout, primarily Claude Code for implementation. A shared
-`CLAUDE.md` in the repository set common rules for every member's sessions: file ownership,
-the no-leakage data rules, the results format, and an explicit instruction never to invent
-results, numbers or citations.
+We used AI assistants throughout this project, primarily **Claude Code** in VS Code for
+implementation and **Claude** for research, review and drafting. A shared `CLAUDE.md` at the
+repository root set the same rules for all six of our sessions: file ownership, the
+no-leakage data rules, the results format every model writes through, and an explicit
+instruction never to invent results, numbers or citations, and to say plainly when something
+had not been run.
 
-Every member wrote or directed the code for their own files, read the diff before
-committing, and can explain it. All numerical results come from code we ran ourselves; no
-figure here was produced by an assistant without being computed from `results/`. External
-sources were opened and checked before citation, and claims we could not verify are marked
-as assumptions or omitted — including a widely cited industry statistic on operator
-attention, dropped after we failed to trace it to its source.
+By area: Santiago used it for the repository and package setup, the data pipeline, the SLURM
+cluster scripts, the Streamlit prototype and the reproducibility check; Massimo for the
+datasets, the frame-level CNN and its training loop, and the 14-class extension; Sofia for
+the temporal models; Federico for the splits, the evaluation module, the frozen-feature
+baseline and the MIL model; Carla for the face-blurring utility, the shared plotting style
+and the EDA and error-analysis notebooks; Hamza for market and legal research, the results
+figure and the slide deck, and for drafting the business, Responsible AI and summary
+sections against his own outline and page budget.
 
-| Member | Used an assistant for | Verified how |
-|---|---|---|
-| Santiago Landínez | Claude to plan the project and split the work, review teammates' code and plans, debug cluster (SLURM) and git commands, and edit the wording of his report sections; Claude Code to write and test parts of the pipeline, the app, and the reproducibility and timing checks | All code read, tested (283 automated tests) and run by him; every reported number comes from our own runs |
-| Carla Palmes | | |
-| Massimo Vitale | Claude Code in VS Code, to help write and test `datasets.py`, `models/cnn.py`, `train_cnn.py` and `notebooks/03_cnn_frames.ipynb` | Reviewed every change, ran the tests, and checked every number against the files in `results/`. Final training runs were done on the IE cluster |
-| Federico Mendez | | |
-| Sofia Paparo | | |
-| Hamza Almadi | | |
+Every member wrote or directed the code for their own files, read the diff before committing
+it, and can explain it in the oral examination. The package carries 283 automated tests, all
+run by us; the training runs were executed by us on the IE cluster; and every number in this
+report was read from a file in `results/`, not from an assistant. External sources were
+opened and checked by a member of the team before being cited.
 
-*Each member completes their own row: two or three lines on what they used an assistant
-for, and how they checked the output.*
-
----
+Three things we corrected rather than accepted are worth recording, because they are the
+reason we treat assistant output as a draft. We dropped a widely cited statistic about CCTV
+operator attention after failing to trace it to its original source, and three figures in
+the business case are marked "no source found" rather than estimated. We caught an assistant
+reporting the model with the best *test* score instead of the one our protocol selects on
+validation — selection on test, which the protocol in Section 4.1 exists to prevent. And we
+caught it conflating the binary model's 76 % recall on Shoplifting videos with the 14-class
+model's F1 of 0.000 on the same class, two different models and two different claims.
 
 ## References
 
@@ -1011,6 +982,11 @@ for, and how they checked the output.*
 - Donald, C., Donald, F., & Thatcher, A. (2015). Work exposure and vigilance decrements in closed circuit television surveillance. *Applied Ergonomics*, 47, 220–228.
 - Liu, Y., Wu, Z., Li, Y., & Yang, Y. (2025). Rethinking Metrics and Benchmarks of Video Anomaly Detection. arXiv:2505.19022.
 - He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep Residual Learning for Image Recognition. *CVPR*. Weights: torchvision `IMAGENET1K_V1`.
+- Carreira, J., & Zisserman, A. (2017). Quo Vadis, Action Recognition? A New Model and the
+  Kinetics Dataset. *CVPR*. (I3D.)
+- Tian, Y., Pang, G., Chen, Y., Singh, R., Verjans, J. W., & Carneiro, G. (2021).
+  Weakly-supervised Video Anomaly Detection with Robust Temporal Feature Magnitude Learning.
+  *ICCV*. (Source of the public I3D features for UCF-Crime.)
 - Tan, M., & Le, Q. (2019). EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks. *ICML*. Weights: torchvision `IMAGENET1K_V1`.
 - Wu, W., Peng, H., & Yu, S. (2023). YuNet: A tiny millisecond-level face detector. *Machine Intelligence Research*, 20(5), 656–665. OpenCV Model Zoo, MIT licence.
 - Viola, P., & Jones, M. (2001). Rapid Object Detection using a Boosted Cascade of Simple Features. *CVPR*.

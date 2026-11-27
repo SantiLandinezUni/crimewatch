@@ -1,6 +1,6 @@
 # CrimeWatch — Results summary
 
-Owner: Hamza Almadi · Updated 21 Nov 2026
+Owner: Hamza Almadi · Updated 27 Nov 2026
 
 > Every number here was read from `results/<model_name>/metrics.json`, the same files
 > `crimewatch.metrics.build_comparison_table()` reads. Nothing is estimated or rounded by
@@ -34,13 +34,12 @@ ranked queue of clips instead of hours of recordings.
 
 | Model | Val AUC | Test ROC-AUC [95 % CI] | PR-AUC | F1 | Recall | Precision | False alarm rate | Frame AUC |
 |---|---|---|---|---|---|---|---|---|
-| Image properties only *(reference)* | 0.698 ± 0.033 | not run on test | — | — | — | — | — | — |
+| Image properties only *(reference)* | 0.698 ± 0.033 *(5-fold CV on train)* | not run on test | — | — | — | — | — | — |
 | **`cnn_efficientnet_b0_binary`** *(selected)* | **0.943** | 0.909 [0.875, 0.940] | 0.902 | 0.836 | 0.857 | 0.816 | 0.180 | 0.781 |
 | `cnn_resnet18_binary` | 0.929 | 0.943 [0.917, 0.966] | 0.945 | 0.857 | 0.900 | 0.818 | 0.187 | 0.791 |
 | `baseline_logreg` | 0.922 | 0.921 [0.889, 0.950] | 0.926 | 0.853 | 0.893 | 0.817 | 0.187 | 0.784 |
 | `cnn_lstm` *(Transformer encoder)* | 0.912 | 0.925 [0.891, 0.955] | 0.898 | 0.856 | 0.807 | **0.911** | **0.073** | 0.780 |
 | `mil_i3d` *(weak-label MIL, I3D features)* | 0.931 | 0.928 [0.896, 0.956] | 0.924 | 0.863 | 0.879 | 0.848 | 0.147 | **0.807** |
-| `mil_resnet18` | not run | not run | — | — | — | — | — | — |
 
 The **image-properties reference** is not one of our models: it is a logistic regression
 on brightness, contrast, sharpness and colourfulness only, fitted on the training split
@@ -51,11 +50,11 @@ content at all, so it is the floor a real model must clear.
 ResNet-18 ImageNet features (512-d, averaged over each 16-frame segment), C tuned on
 validation. It never updates a single convolutional weight.
 
-> **Naming.** The directory `cnn_lstm` holds a **Transformer encoder**, not an LSTM. Both
-> were searched on validation (`results/cnn_lstm/search.csv`, 8 configurations); the
-> Transformer at hidden 128, k = 3 won with validation AUC 0.9119 against the best LSTM's
-> 0.9108. The folder name is historical and should be renamed before submission, or the
-> report and the repository will disagree.
+> **Naming.** The results directory `cnn_lstm` holds a **Transformer encoder**, not an
+> LSTM. Both were searched on validation (`results/cnn_lstm/search.csv`, 8 configurations)
+> and the Transformer at hidden 128, k = 3 won, with validation AUC 0.9119 against the best
+> LSTM's 0.9108. The folder name is historical and is kept because the code, tests and
+> README all use it; this report calls the model the temporal Transformer.
 
 **Operating point.** Threshold chosen on validation with the `max_f1` rule (0.516), then
 applied once to test. At that point `cnn_efficientnet_b0_binary` gives:
