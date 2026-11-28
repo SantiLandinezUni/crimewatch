@@ -1,6 +1,6 @@
 # CrimeWatch: flagging crime events in CCTV video
 
-IE University, AI: Machine Learning & Analytics (Prof. Paula Delgado-Santos). Group project, deadline 24 November 2026.
+IE University, AI: Machine Learning & Analytics (Prof. Paula Delgado-Santos). Group project.
 
 **Team.** Santiago Landinez, Federico Mendez, Massimo Vitale, Sofia Paparo, Carla Palmes, Hamza Almadi
 
@@ -13,7 +13,7 @@ video for the probability that it contains a crime.
   multiple-instance learning (MIL), which also says *when* in the video the crime happens.
 
 We compare a baseline with deep-learning models from the course, evaluate them on the official test
-split without leakage, and show the best one in a Streamlit prototype.
+split without leakage, and show the model chosen on validation in a Streamlit prototype.
 
 ## Project structure
 
@@ -232,7 +232,7 @@ cat logs/verify_zip_<job id>.out
 ```
 
 Expected: the size is OK, unzip reports no errors, then the list of folders with videos. Every official
-video must be found (1900 = 1610 train + 290 test, missing 0, no duplicates), and `Normal_Videos_event`
+video must be found (1900 = 1610 train + 290 test, missing 0, no duplicates), and `z_Normal_Videos_event`
 appears under "Videos we skip". The zip's own `Anomaly_Train.txt` is corrupted and never used: ours in
 `data/annotations/` is the reference. If videos are missing, stop: the zip's folder names differ from
 the split files and `crimewatch.frames.rel_path_of` must be adapted first.
@@ -241,8 +241,7 @@ the split files and `crimewatch.frames.rel_path_of` must be adapted first.
 
 `extract_frames.slurm` runs 8 tasks. Each reads its videos straight from the zip, one at a time per
 core, and deletes each copy once its frames are saved, so the zip is never fully unzipped. Disk while it
-runs: the zip (103 GB, kept until we are sure everything worked) + the frames (my estimate is 10–15 GB,
-not measured yet) + a few videos at a time.
+runs: the zip (103 GB, kept until we are sure everything worked) + the frames (17 GB) + a few videos at a time.
 
 ```bash
 cd ~/crimewatch
@@ -285,10 +284,11 @@ files to the **team-only** Drive folder (see the privacy note in `scripts/packag
 
 ### 10. Training jobs for teammates
 
-`scripts/train_cnn.slurm` (Massimo), `train_temporal.slurm` (Sofia) and `train_mil.slurm` (Fede) are
-templates: 1 GPU, sensible time and memory, and a `TODO` line to replace with your command. Do steps
-2–6 in your own account, then `sbatch scripts/train_<name>.slurm`. The data is read from Santi's
-folder (step 11); results go to `results/` in your clone. After a run, `sacct` (step 6) shows the time
+`scripts/train_cnn.slurm` (Massimo), `train_temporal.slurm` (Sofia) and `train_mil.slurm` (Fede) ask
+for 1 GPU with sensible time and memory. Do steps 2–6 in your own account, then submit from the project
+root with the options from the training table ("How to reproduce") after the script name, e.g.
+`sbatch scripts/train_cnn.slurm --task binary --arch efficientnet_b0` (sbatch passes them to the
+script). The data is read from Santi's folder (step 11); results go to `results/` in your clone. After a run, `sacct` (step 6) shows the time
 and memory it really used: adjust `--time` and `--mem` to match.
 
 ### 11. Sharing the data with teammates (read-only)
@@ -390,9 +390,11 @@ videos, stratified by class, and the test split is used only for the final evalu
 5. **Notebooks.** Run them in order, `01_eda` to `06_error_analysis`, restarting the kernel and running all cells.
 
 **On the IE cluster.** `scripts/train_cnn.slurm`, `train_temporal.slurm` and `train_mil.slurm` ask for one
-GPU. Replace their last line (marked `TODO`) with the command from the table, then
-`sbatch scripts/train_<name>.slurm` from the project root (step 10 above). The CNN runs used 8 DataLoader
-workers, hence `--num-workers 8`. The baseline needs no GPU.
+GPU. Submit from the project root with the options from the table after the script name, e.g.
+`sbatch scripts/train_cnn.slurm --task binary --arch efficientnet_b0` (sbatch passes them to the script;
+step 10 above). The CNN runs used 8 DataLoader workers: `train_cnn.slurm` adds `--num-workers` itself
+(one per CPU core it asks for, 8), so `--num-workers 8` from the table can be left out. The baseline
+needs no GPU.
 
 ## Run the prototype
 
@@ -435,9 +437,8 @@ We picked it over the ResNet-18 version on validation AUC (0.943 vs 0.929); on t
 **Where the checkpoint comes from.** `results/checkpoints/cnn_efficientnet_b0_binary.pt` (16 MB) was trained
 on the IE cluster and is committed to the repo (an exception in `.gitignore`; every other checkpoint stays
 out of git), so the app runs from a fresh clone. The model's `config.json` and `metrics.json` come with the
-CNN results in `results/cnn_efficientnet_b0_binary/`. If a file is missing, the app says which one and how
-to get it (`git pull`; fallback: team Drive folder "CrimeWatch data" > `cnn_results/checkpoints/`)
-instead of crashing.
+CNN results in `results/cnn_efficientnet_b0_binary/`. If one of them is missing, the app says which file
+is missing and how to get it instead of crashing.
 
 **DEMO - not a real model.** The `DummyScorer` (`src/crimewatch/app/dummy.py`) is still in the selector, for
 showing the dashboard without a model: random but smooth scores, seeded from the clip's features. The red
@@ -570,8 +571,13 @@ detector (crime score = 1 − P(Normal)) it is in line with the others (table ab
 - Carreira, J., & Zisserman, A. (2017). Quo Vadis, Action Recognition? A New Model and the Kinetics
   Dataset. *CVPR*. The I3D network behind those features (ResNet-50 version from
   <https://github.com/Tushar-N/pytorch-resnet3d>, according to the RTFM README).
-- TODO: every other pretrained model and external code used, added when used.
+- Loshchilov, I., & Hutter, F. (2019). Decoupled Weight Decay Regularization. *ICLR*. The AdamW optimiser
+  used by the frame CNN (`crimewatch.train_cnn`).
 
 ## AI-use declaration
 
-TODO.
+We used AI assistants during the project: Claude (Anthropic) for planning, research, reviewing code and
+plans, debugging and editing text, and Claude Code to write and test parts of the code under our review.
+Every member read, tested and ran the code they own, every number reported comes from our own runs, and
+we can explain every part of the code and the report. Each member's use is described in the report,
+Section 10 (Declaration of AI-assistant use).

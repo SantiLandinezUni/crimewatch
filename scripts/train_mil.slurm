@@ -8,12 +8,10 @@
 #SBATCH --output=logs/%x_%j.out       # log: logs/train_mil_<job id>.out
 
 # Template for Fede: train the MIL model (crimewatch.train_mil) on one GPU. From the project root of your own clone:
-#     sbatch scripts/train_mil.slurm
+#     sbatch scripts/train_mil.slurm [options]    # options after the script name go to crimewatch.train_mil
 # Data comes from Santi's shared copy (CRIMEWATCH_DATA_DIR in scripts/cluster_env.sh); results and
 # checkpoints are written to results/ in your clone. Do a quick run first (--max-videos / --subset).
 set -euo pipefail
 source "$SLURM_SUBMIT_DIR/scripts/cluster_env.sh"
 
-# TODO(Fede): replace with your real command and hyperparameters (e.g. --epochs, --lr, --batch-size).
-# If your script has a DataLoader option, pass --num-workers "$SLURM_CPUS_PER_TASK".
-python -m crimewatch.train_mil
+python -m crimewatch.train_mil "$@"
