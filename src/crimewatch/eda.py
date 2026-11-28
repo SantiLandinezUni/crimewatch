@@ -21,7 +21,7 @@ from PIL import Image
 from crimewatch import config
 from crimewatch.frames import class_name_of
 
-# "Note: Ours videos have 30 frames per second." (data/annotations/ReadMe-Anomaly-Detection.txt).
+# "Note: Ours [sic] videos have 30 frames per second." (data/annotations/ReadMe-Anomaly-Detection.txt).
 # The temporal annotations count frames at this original rate, not at our extracted 2 fps.
 VIDEO_FPS: int = 30
 

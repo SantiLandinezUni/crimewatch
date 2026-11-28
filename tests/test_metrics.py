@@ -187,3 +187,40 @@ def test_float32_scores_round_trip_through_csv(tmp_path):
     folder = M.save_results("f32", df, {"threshold": threshold}, {}, results_dir=tmp_path)
     back = pd.read_csv(folder / "predictions.csv")
     assert ((back["score"] >= threshold).astype(int) == back["pred"]).all()
+
+
+def test_help_prints_usage_and_writes_nothing(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        M.main(["--help", "--results-dir", str(tmp_path)])
+    assert exit_info.value.code == 0
+    assert "usage: python -m crimewatch.metrics" in capsys.readouterr().out
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_rebuilds_table_in_results_dir(tmp_path):
+    M.save_results("toy", fake_predictions(), {"roc_auc": 0.8, "threshold": 0.5}, {}, results_dir=tmp_path)
+    M.main(["--results-dir", str(tmp_path)])
+    assert pd.read_csv(tmp_path / "comparison_table.csv")["model_name"].tolist() == ["toy"]
+
+
+def test_top_segment_hits():
+    segs = pd.concat([segments("Abuse028_x264", [0.1, 0.9, 0.2, 0.1]),      # top = 8-16 s, crime 8-15.9 s -> hit
+                      segments("Arson011_x264", [0.9, 0.1, 0.2, 0.3]),      # top = 0-8 s, crimes later -> miss
+                      segments("Normal_Videos_003_x264", [0.5, 0.5])])      # no event -> not in the table
+    events = pd.DataFrame({"video_id": ["Abuse028_x264", "Arson011_x264", "Arson011_x264"],
+                           "start_sec": [8.0, 9.0, 25.0], "end_sec": [15.9, 12.0, 30.0]})
+    h = M.top_segment_hits(segs, events)
+    assert h.index.tolist() == ["Abuse028_x264", "Arson011_x264"]
+    assert h["hit"].tolist() == [1.0, 0.0]
+    assert h["chance"].tolist() == [0.25, 0.5]                    # Arson: segments 1 and 3 meet an event
+    assert h["margin"].tolist() == pytest.approx([0.7, 0.6])
+
+
+def test_top_segment_hits_splits_exact_ties():
+    # Saturated scores: segments 0 and 1 tie at 1.0, only segment 1 overlaps the crime -> expected hit 0.5,
+    # not "whichever tied segment comes first" (which would be segment 0, a miss).
+    segs = segments("Abuse028_x264", [1.0, 1.0, 0.2])
+    events = pd.DataFrame({"video_id": ["Abuse028_x264"], "start_sec": [8.0], "end_sec": [15.9]})
+    h = M.top_segment_hits(segs, events)
+    assert h.loc["Abuse028_x264", "hit"] == 0.5
+    assert h.loc["Abuse028_x264", "margin"] == 0.0

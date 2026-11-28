@@ -14,6 +14,7 @@ by recognising the scene, and validation would overestimate how it does on unsee
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import pandas as pd
@@ -105,10 +106,25 @@ def split_summary(splits: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return counts
 
 
-def main() -> None:
-    """Build the splits from config.ANNOTATIONS_DIR, write them to config.SPLITS_DIR and print the counts."""
-    splits = make_splits()
-    for path in write_splits(splits):
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Command-line options. --help prints them and exits before anything is written."""
+    p = argparse.ArgumentParser(
+        prog="python -m crimewatch.splits",
+        description="Build data/splits/{train,val,test}.csv from the official UCF-Crime split files: "
+                    "val = 15%% of official train, stratified by class, split by video, seed 42; "
+                    "test = Anomaly_Test.txt unchanged.")
+    p.add_argument("--annotations-dir", type=Path, default=config.ANNOTATIONS_DIR,
+                   help="folder with Anomaly_Train.txt and Anomaly_Test.txt (default: %(default)s)")
+    p.add_argument("--out-dir", type=Path, default=config.SPLITS_DIR,
+                   help="where the three CSVs are written (default: %(default)s)")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Build the splits, write them and print the counts per class and split."""
+    args = parse_args(argv)
+    splits = make_splits(args.annotations_dir)
+    for path in write_splits(splits, args.out_dir):
         print("Wrote", path)
     print(split_summary(splits).to_string())
 
