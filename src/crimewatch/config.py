@@ -31,7 +31,7 @@ RESULTS_DIR: Path = PROJECT_ROOT / "results"           # one subfolder per model
 FIGURES_DIR: Path = RESULTS_DIR / "figures"            # every figure in the report
 CHECKPOINTS_DIR: Path = RESULTS_DIR / "checkpoints"    # model weights (*.pt / *.pth are gitignored)
 
-# Reproducibility and preprocessing (see "Data rules" in CLAUDE.md)
+# Reproducibility and preprocessing
 SEED: int = 42
 FPS: int = 2            # frames extracted per second of video
 IMG_SIZE: int = 224     # frames resized to 224 x 224, the input size of ImageNet-pretrained CNNs

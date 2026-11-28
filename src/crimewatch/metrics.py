@@ -1,6 +1,6 @@
 """Shared evaluation metrics and save_results(model_name, ...), which writes every model's outputs to results/<model_name>/.
 
-Every model follows the same protocol (CLAUDE.md, "Data rules"):
+Every model follows the same protocol:
     1. threshold = choose_threshold(y_val, val_scores, rule)          # validation ONLY
     2. metrics   = evaluate_binary(y_test, test_scores, threshold)     # the one test evaluation
        metrics["test_auc_ci95"] = bootstrap_auc_ci(y_test, test_scores)

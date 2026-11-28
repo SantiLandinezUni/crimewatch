@@ -134,7 +134,7 @@ again with `--check-i3d`). Our val videos are part of the official train split, 
   "Segment(32)"), so roughly `[j, j + 1) × duration_s / 32` seconds.
 - `load_i3d(video_id, n_segments=32)` averages test videos into 32 parts the same way, so val and test can
   be scored alike and a threshold chosen on val carries over to test.
-- These are **not** our 2 fps / 8 s segments (CLAUDE.md): an exception, because the features come pre-extracted.
+- These are **not** our 2 fps / 8 s segments: an exception, because the features come pre-extracted.
 
 ### Licence and citation
 

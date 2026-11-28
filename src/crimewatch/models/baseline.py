@@ -50,7 +50,7 @@ THRESHOLD_RULE: str = "max_f1"
 def segment_features(frame_features: np.ndarray, segment_len: int = config.SEGMENT_LEN) -> np.ndarray:
     """Average every `segment_len` consecutive frame vectors into one segment vector.
 
-    A short last segment is padded by repeating the last frame (CLAUDE.md preprocessing rule).
+    A short last segment is padded by repeating the last frame.
 
     Args:
         frame_features: (n_frames, n_features) features of one video.
