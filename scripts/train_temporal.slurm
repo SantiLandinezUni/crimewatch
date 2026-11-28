@@ -8,12 +8,10 @@
 #SBATCH --output=logs/%x_%j.out       # log: logs/train_temporal_<job id>.out
 
 # Template for Sofia: train the temporal model (crimewatch.train_temporal) on one GPU. From the project root of your own clone:
-#     sbatch scripts/train_temporal.slurm
+#     sbatch scripts/train_temporal.slurm [options]    # options after the script name go to crimewatch.train_temporal
 # Data comes from Santi's shared copy (CRIMEWATCH_DATA_DIR in scripts/cluster_env.sh); results and
 # checkpoints are written to results/ in your clone. Do a quick run first (--max-videos / --subset).
 set -euo pipefail
 source "$SLURM_SUBMIT_DIR/scripts/cluster_env.sh"
 
-# TODO(Sofia): replace with your real command and hyperparameters (e.g. --epochs, --lr, --batch-size).
-# If your script has a DataLoader option, pass --num-workers "$SLURM_CPUS_PER_TASK".
-python -m crimewatch.train_temporal
+python -m crimewatch.train_temporal "$@"

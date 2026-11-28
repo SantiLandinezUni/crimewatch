@@ -8,12 +8,10 @@
 #SBATCH --output=logs/%x_%j.out       # log: logs/train_cnn_<job id>.out
 
 # Template for Massimo: train the frame-level CNN (crimewatch.train_cnn) on one GPU. From the project root of your own clone:
-#     sbatch scripts/train_cnn.slurm
+#     sbatch scripts/train_cnn.slurm [options]    # options after the script name go to crimewatch.train_cnn
 # Data comes from Santi's shared copy (CRIMEWATCH_DATA_DIR in scripts/cluster_env.sh); results and
 # checkpoints are written to results/ in your clone. Do a quick run first (--max-videos / --subset).
 set -euo pipefail
 source "$SLURM_SUBMIT_DIR/scripts/cluster_env.sh"
 
-# TODO(Massimo): replace with your real command and hyperparameters (e.g. --epochs, --lr, --batch-size).
-# If your script has a DataLoader option, pass --num-workers "$SLURM_CPUS_PER_TASK".
-python -m crimewatch.train_cnn
+python -m crimewatch.train_cnn --num-workers "$SLURM_CPUS_PER_TASK" "$@"
