@@ -20,7 +20,7 @@ split without leakage, and show the best one in a Streamlit prototype.
 ```
 crimewatch/
 ├── README.md              this file
-├── CLAUDE.md              shared rules for everyone's Claude Code (ownership, data rules, conventions)
+├── CLAUDE.md              team coding rules (in the GitHub repo, not in the submission ZIP)
 ├── pyproject.toml         package info and dependencies (setuptools, src layout)
 ├── environment.yml        conda environment "crimewatch" (conda-forge, PyTorch 2.13 pinned)
 ├── data/                  see data/README.md (videos, frames and features are not committed)
