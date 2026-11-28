@@ -43,7 +43,7 @@ crimewatch/
 │   └── app/               Streamlit prototype (streamlit_app.py page, pipeline.py logic, dummy.py demo model)
 ├── scripts/               SLURM job files for the cluster (see "Running on the IE cluster")
 ├── logs/                  SLURM job logs (gitignored)
-├── docs/                  report section drafts
+├── docs/                  report and slide drafts (in the GitHub repo, not in the submission ZIP)
 ├── results/               figures/, one folder per model, checkpoints/, comparison_table.csv, summary.md
 └── tests/                 one test file per module (pytest -q)
 ```
